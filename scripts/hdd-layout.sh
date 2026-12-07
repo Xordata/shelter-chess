@@ -24,7 +24,7 @@ mkdir -p \
 	"$DATA/models" \
 	"$DATA/exports" \
 	"$DATA/logs" \
-	"$DATA/incoming/laptop" \
+	"$DATA/incoming/workers" \
 	"$DATA/tmp"
 
 # Кэши тулчейна — тоже на HDD, беречь NVMe.
