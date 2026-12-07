@@ -10,10 +10,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/engine"
 )
-
-const startFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 // Run читает UCI-команды из in и пишет ответы в out до quit или EOF.
 func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
@@ -23,7 +22,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 		fmt.Fprintln(bw, s)
 		bw.Flush()
 	}
-	fen := startFEN
+	cur, _ := board.ParseFEN(board.StartFEN)
 	opts := engine.Options{Level: 3, TimeMs: 500}
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
@@ -43,12 +42,17 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 		case "setoption":
 			applyOption(&opts, fields)
 		case "ucinewgame":
-			fen = startFEN
+			cur, _ = board.ParseFEN(board.StartFEN)
 		case "position":
-			fen = parsePosition(fields)
-			// TODO: проигрывать moves после появления генератора ходов.
+			fen, moves := parsePosition(fields)
+			nb, err := board.ApplyUCIMoves(fen, moves)
+			if err != nil {
+				w("info string " + err.Error())
+			} else {
+				cur = nb
+			}
 		case "go":
-			mv, err := eng.Move(fen, opts)
+			mv, err := eng.Move(cur.FEN(), opts)
 			if err != nil {
 				w("info string " + err.Error())
 				mv = "(none)"
@@ -61,22 +65,29 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 	return sc.Err()
 }
 
-// parsePosition разбирает `position [fen <fen...> | startpos] [moves ...]`.
-// Список moves пока игнорируется (нет генератора), FEN запоминается.
-func parsePosition(fields []string) string {
-	if len(fields) > 1 && fields[1] == "fen" {
+// parsePosition разбирает `position [fen <fen> | startpos] [moves ...]`.
+func parsePosition(fields []string) (string, []string) {
+	fen := board.StartFEN
+	rest := fields[1:]
+	if len(rest) > 0 && rest[0] == "fen" {
+		rest = rest[1:]
 		parts := make([]string, 0, 6)
-		for _, f := range fields[2:] {
+		for _, f := range rest {
 			if f == "moves" {
 				break
 			}
 			parts = append(parts, f)
 		}
 		if len(parts) >= 4 {
-			return strings.Join(parts, " ")
+			fen = strings.Join(parts, " ")
 		}
+		rest = rest[len(parts):]
 	}
-	return startFEN
+	var moves []string
+	if len(rest) > 0 && rest[0] == "moves" {
+		moves = rest[1:]
+	}
+	return fen, moves
 }
 
 // applyOption поддерживает `setoption name <Key> value <v>` для наших опций.

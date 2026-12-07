@@ -10,8 +10,8 @@ import (
 )
 
 func main() {
-	// TODO: заменить Stub на MCTS-движок с int8-сетью (go:embed веса).
-	if err := uci.Run(os.Stdin, os.Stdout, engine.Stub{}); err != nil {
+	// TODO: заменить Random на MCTS-движок с int8-сетью (go:embed веса).
+	if err := uci.Run(os.Stdin, os.Stdout, engine.Random{}); err != nil {
 		os.Exit(1)
 	}
 }

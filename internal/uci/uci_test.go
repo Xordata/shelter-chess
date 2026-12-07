@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/engine"
 )
 
@@ -38,12 +39,24 @@ func TestGoStub(t *testing.T) {
 
 func TestPositionFEN(t *testing.T) {
 	fen := "8/8/8/4k3/8/8/8/4K3 w - - 0 1"
-	got := parsePosition(strings.Fields("position fen " + fen + " moves e2e4"))
-	if got != fen {
-		t.Fatalf("parsePosition = %q, want %q", got, fen)
+	got, moves := parsePosition(strings.Fields("position fen " + fen + " moves e2e4"))
+	if got != fen || len(moves) != 1 || moves[0] != "e2e4" {
+		t.Fatalf("parsePosition = %q, %v", got, moves)
 	}
-	if got := parsePosition(strings.Fields("position startpos moves e2e4")); got != startFEN {
+	if got, _ := parsePosition(strings.Fields("position startpos moves e2e4")); got != board.StartFEN {
 		t.Fatalf("startpos: got %q", got)
+	}
+}
+
+func TestGoRandomLegal(t *testing.T) {
+	var out bytes.Buffer
+	in := strings.NewReader("position startpos moves e2e4 e7e5\ngo\nquit\n")
+	if err := Run(in, &out, engine.Random{}); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	if !strings.Contains(s, "bestmove ") || strings.Contains(s, "(none)") {
+		t.Fatalf("expected a real move:\n%s", s)
 	}
 }
 
