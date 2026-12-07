@@ -665,6 +665,40 @@ func ApplyUCIMoves(fen string, uciMoves []string) (*Board, error) {
 	return b, nil
 }
 
+var kindVal = [7]float64{0, 1, 3, 3, 5, 9, 0}
+
+// PieceValue — номинальная ценность фигуры (пешка = 1).
+func PieceValue(k Kind) float64 { return kindVal[k] }
+
+// PieceAt — фигура на поле.
+func (b *Board) PieceAt(sq uint8) (Kind, Color, bool) {
+	p := b.Sq[sq]
+	if p == 0 {
+		return Empty, White, false
+	}
+	return kindOf(p), colorOf(p), true
+}
+
+// MaterialScore — материальный баланс (белые минус чёрные), в пешках.
+func (b *Board) MaterialScore() float64 {
+	var s float64
+	for sq := 0; sq < 120; sq++ {
+		if sq&0x88 != 0 {
+			continue
+		}
+		p := b.Sq[sq]
+		if p == 0 {
+			continue
+		}
+		if colorOf(p) == White {
+			s += kindVal[kindOf(p)]
+		} else {
+			s -= kindVal[kindOf(p)]
+		}
+	}
+	return s
+}
+
 // Perft — подсчёт узлов дерева ходов на глубину depth (эталон корректности).
 func Perft(b *Board, depth int) uint64 {
 	if depth == 0 {

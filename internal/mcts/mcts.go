@@ -1,0 +1,208 @@
+// Package mcts — PUCT-поиск (AlphaZero-style) поверх internal/board.
+//
+// Ядро однопоточное (корректность раньше скорости); root-параллелизм
+// добавляется без смены контракта Evaluator.
+package mcts
+
+import (
+	"errors"
+	"math"
+	"math/rand"
+	"time"
+
+	"github.com/Xordata/shelter-chess/internal/board"
+	"github.com/Xordata/shelter-chess/internal/engine"
+)
+
+// ErrNoMoves — в позиции нет ходов (мат/пат), искать нечего.
+var ErrNoMoves = errors.New("mcts: no legal moves")
+
+// Evaluator — сеть (позже) или эвристика: policy по легальным ходам
+// (сумма ~1, порядок = board.LegalMoves) и value в [-1,1] со стороны ходящего.
+type Evaluator interface {
+	Evaluate(b *board.Board) (policy []float64, value float64)
+}
+
+type node struct {
+	move     board.Move
+	prior    float64
+	visits   int
+	valueSum float64 // сумма value со стороны хода ЭТОГО узла
+	children []*node
+	terminal bool
+	termVal  float64
+}
+
+// Search — параметры PUCT-поиска.
+type Search struct {
+	Eval Evaluator
+	C    float64 // константа исследования (обычно 1.0–1.6)
+}
+
+// search возвращает оценку со стороны стороны хода в позиции b.
+// Визиты в узел инкрементирует РОДИТЕЛЬ (первый визит = раскрытие узла).
+func (s *Search) search(b *board.Board, n *node) float64 {
+	if n.terminal {
+		return n.termVal
+	}
+	if n.visits == 0 {
+		st := b.Status()
+		if st != board.StatusOK {
+			n.terminal = true
+			if st == board.StatusCheckmate {
+				n.termVal = -1
+			} else {
+				n.termVal = 0
+			}
+			return n.termVal
+		}
+		policy, value := s.Eval.Evaluate(b)
+		ms := b.LegalMoves()
+		n.children = make([]*node, len(ms))
+		for i, m := range ms {
+			p := 0.0
+			if i < len(policy) {
+				p = policy[i]
+			}
+			n.children[i] = &node{move: m, prior: p}
+		}
+		return value
+	}
+	// PUCT-выбор ребёнка
+	bestU := math.Inf(-1)
+	bi := -1
+	sqrtN := math.Sqrt(float64(n.visits))
+	for i, c := range n.children {
+		var u float64
+		if c.visits == 0 {
+			u = math.Inf(1) // невозвращённые дети исследуются первыми
+		} else {
+			q := -c.valueSum / float64(c.visits) // из перспективы n
+			u = q + s.C*c.prior*sqrtN/float64(1+c.visits)
+		}
+		if u > bestU {
+			bestU = u
+			bi = i
+		}
+	}
+	c := n.children[bi]
+	b.Make(c.move)
+	v := s.search(b, c)
+	b.Unmake()
+	c.visits++
+	c.valueSum += v
+	return -v
+}
+
+// Run — sims симуляций, выбор хода по температуре temp (0 = argmax по визитам).
+func (s *Search) Run(b *board.Board, sims int, temp float64, rng *rand.Rand) (board.Move, error) {
+	root := &node{}
+	for i := 0; i < sims; i++ {
+		v := s.search(b, root)
+		root.visits++
+		root.valueSum += v
+	}
+	if len(root.children) == 0 {
+		return board.Move{}, ErrNoMoves
+	}
+	return pick(root, temp, rng), nil
+}
+
+// pick — выбор по распределению visits^(1/T).
+func pick(root *node, temp float64, rng *rand.Rand) board.Move {
+	if temp <= 1e-6 {
+		best := root.children[0]
+		for _, c := range root.children[1:] {
+			if c.visits > best.visits {
+				best = c
+			}
+		}
+		return best.move
+	}
+	var sum float64
+	w := make([]float64, len(root.children))
+	for i, c := range root.children {
+		w[i] = math.Pow(float64(c.visits), 1.0/temp)
+		sum += w[i]
+	}
+	r := rng.Float64() * sum
+	for i := range w {
+		r -= w[i]
+		if r <= 0 {
+			return root.children[i].move
+		}
+	}
+	return root.children[len(w)-1].move
+}
+
+// LevelParams — лесенка сложности (см. docs/architecture.md).
+func LevelParams(level int) (sims int, temp float64) {
+	switch {
+	case level <= 1:
+		return 8, 2.0
+	case level == 2:
+		return 32, 1.0
+	case level == 3:
+		return 100, 0.5
+	case level == 4:
+		return 250, 0.25
+	default:
+		return 500, 0.0
+	}
+}
+
+// Engine — реализация engine.Engine поверх PUCT-поиска.
+type Engine struct {
+	Eval Evaluator
+}
+
+// Move — поиск хода: Simulations>0 перебивает уровень; температура — от уровня.
+func (e Engine) Move(fen string, opts engine.Options) (string, error) {
+	b, err := board.ParseFEN(fen)
+	if err != nil {
+		return "", err
+	}
+	sims, temp := LevelParams(opts.Level)
+	if opts.Simulations > 0 {
+		sims = opts.Simulations
+	}
+	mv, err := (&Search{Eval: e.Eval, C: 1.25}).Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
+	if err != nil {
+		return "", err
+	}
+	return mv.UCI(), nil
+}
+
+// Material — эвристика-заглушка до появления сети: policy с приоритетом
+// взятий/шахов + материальный счёт. Годится для проверки механики поиска.
+type Material struct{}
+
+// Evaluate — контракт Evaluator.
+func (Material) Evaluate(b *board.Board) ([]float64, float64) {
+	ms := b.LegalMoves()
+	pol := make([]float64, len(ms))
+	var sum float64
+	mover := b.Turn
+	for i, m := range ms {
+		w := 1.0
+		if k, _, ok := b.PieceAt(m.To); ok && k != board.Empty {
+			w += board.PieceValue(k)
+		}
+		if m.Promo != board.Empty {
+			w += board.PieceValue(m.Promo)
+		}
+		b.Make(m)
+		if b.InCheck(mover ^ 1) {
+			w += 2
+		}
+		b.Unmake()
+		pol[i] = w
+		sum += w
+	}
+	if sum > 0 {
+		for i := range pol {
+			pol[i] /= sum
+		}
+	}
+	return pol, math.Tanh(b.MaterialScore() / 3)
+}

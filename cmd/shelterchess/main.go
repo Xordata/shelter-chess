@@ -5,13 +5,14 @@ package main
 import (
 	"os"
 
-	"github.com/Xordata/shelter-chess/internal/engine"
+	"github.com/Xordata/shelter-chess/internal/mcts"
 	"github.com/Xordata/shelter-chess/internal/uci"
 )
 
 func main() {
-	// TODO: заменить Random на MCTS-движок с int8-сетью (go:embed веса).
-	if err := uci.Run(os.Stdin, os.Stdout, engine.Random{}); err != nil {
+	// TODO: заменить Material на int8-сеть (go:embed веса).
+	eng := mcts.Engine{Eval: mcts.Material{}}
+	if err := uci.Run(os.Stdin, os.Stdout, eng); err != nil {
 		os.Exit(1)
 	}
 }
