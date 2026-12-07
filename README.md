@@ -32,7 +32,9 @@ UI-модуль большей системы — просто запускае�
   (conv3×3, FC, GAP, skip — fake-quant int8), верификация независимым
   Python-референсом (`training/ref_forward.py`); `mcts.NetEvaluator`
   подключает сеть как оценщик PUCT (плоскости v0: 17).
-- Дальше по плану: формат сегментов самоигры → обучение учителя на 395.
+- `internal/segments`: формат SSG1 (партии самоигры, CRC32) + воркер
+  `cmd/selfplay` (MCTS vs MCTS → сегмент) + Python-ридер `training/read_segment.py`.
+- Дальше по плану: обучение учителя на 395 (PyTorch, чтение SSG1).
 
 ## Сборка
 

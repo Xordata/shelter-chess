@@ -96,6 +96,13 @@ func (s *Search) search(b *board.Board, n *node) float64 {
 
 // Run — sims симуляций, выбор хода по температуре temp (0 = argmax по визитам).
 func (s *Search) Run(b *board.Board, sims int, temp float64, rng *rand.Rand) (board.Move, error) {
+	mv, _, _, err := s.RunFull(b, sims, temp, rng)
+	return mv, err
+}
+
+// RunFull — Run + корневые статистики для самоигры: распределение визитов
+// (policy-цель, порядок = LegalMoves) и root value со стороны ходящего.
+func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand) (board.Move, []float64, float64, error) {
 	root := &node{}
 	for i := 0; i < sims; i++ {
 		v := s.search(b, root)
@@ -103,9 +110,13 @@ func (s *Search) Run(b *board.Board, sims int, temp float64, rng *rand.Rand) (bo
 		root.valueSum += v
 	}
 	if len(root.children) == 0 {
-		return board.Move{}, ErrNoMoves
+		return board.Move{}, nil, 0, ErrNoMoves
 	}
-	return pick(root, temp, rng), nil
+	pol := make([]float64, len(root.children))
+	for i, c := range root.children {
+		pol[i] = float64(c.visits) / float64(root.visits)
+	}
+	return pick(root, temp, rng), pol, root.valueSum / float64(root.visits), nil
 }
 
 // pick — выбор по распределению visits^(1/T).
