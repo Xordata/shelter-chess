@@ -670,6 +670,9 @@ var kindVal = [7]float64{0, 1, 3, 3, 5, 9, 0}
 // PieceValue — номинальная ценность фигуры (пешка = 1).
 func PieceValue(k Kind) float64 { return kindVal[k] }
 
+// Pos64 — индекс 8×8 (r*8+c) из поля 0x88.
+func Pos64(sq uint8) int { return int(sq>>4)*8 + int(sq&15) }
+
 // PieceAt — фигура на поле.
 func (b *Board) PieceAt(sq uint8) (Kind, Color, bool) {
 	p := b.Sq[sq]

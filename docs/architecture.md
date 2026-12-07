@@ -27,10 +27,26 @@
 - CNN: 4 остаточных блока × 64 канала, policy + value head, int8 (QAT).
 - Вход: ~112 плоскостей 8×8 (свои/чужие фигуры, атака, права рокировки,
   en-passant, чередование, repetition, own-consequence — набор уточним
-  по Lc0-конвенции).
-- Формат файла весов `SCH1`: заголовок (magic, версия, геометрия,
-  масштабы int8 на слой) + сырые веса layer-major. Минималистичный
-  парсер на Go, без protobuf/ONNX в рантайме.
+  по Lc0-конвенции). **v0 реализован упрощённым набором из 17 плоскостей**
+  (12 фигурных + ход чёрных + 4 рокировки) — расширение не ломает формат,
+  т.к. число плоскостей в заголовке.
+- Policy: 4096 логитов = from×to (8×8 × 8×8); превращения в v0 делят
+  логит базового from→to.
+- Формат файла весов `SCH1` (реализован в `internal/netint8`, LE):
+
+  ```
+  "SCH1" u8[4] | version u32=1 | planes u32 | channels u32 | blocks u32 | headch u32 | nlayers u32
+  nlayers × { kind u8 (1=conv3,2=fc) | in u32 | out u32 | wscale f32
+              | bias f32[out] | w int8[in*out*(9|1)] }
+  ```
+
+  nlayers = 1 + 2·blocks + 5, порядок графа фиксирован:
+  input conv → blocks×(conv+relu, conv, skip+relu) → policy(conv+relu, GAP, FC→4096)
+  → value(conv+relu, GAP, FC→64+relu, FC→1, tanh).
+- **v0 интерпретатора: активации float32, веса int8 («fake quant», как QAT
+  в PyTorch)** — верифицирован независимым Python-референсом
+  (`training/ref_forward.py` + фикстура `cmd/sch1gen`). Настоящий int8-путь
+  (int32-аккумулятор) — оптимизация поверх того же контракта.
 
 ## Уровни сложности
 
