@@ -1,0 +1,7 @@
+bin/
+dist/
+*.exe
+shelterchess-arm64
+__pycache__/
+*.pyc
+.venv/
