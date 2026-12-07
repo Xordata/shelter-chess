@@ -48,6 +48,36 @@ func TestPositionFEN(t *testing.T) {
 	}
 }
 
+// Регрессия (баг cutechess): в ветке "startpos" список moves терялся —
+// движок играл из начальной позиции и выдавал нелегальные ходы.
+func TestPositionStartposMoves(t *testing.T) {
+	_, moves := parsePosition(strings.Fields("position startpos moves g1h3 d7d5"))
+	if len(moves) != 2 || moves[0] != "g1h3" || moves[1] != "d7d5" {
+		t.Fatalf("moves = %v", moves)
+	}
+	var out bytes.Buffer
+	in := strings.NewReader("position startpos moves e2e4\ngo\nquit\n")
+	if err := Run(in, &out, engine.Random{}); err != nil {
+		t.Fatal(err)
+	}
+	var mv string
+	for _, line := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == "bestmove" {
+			mv = f[1]
+		}
+	}
+	if mv == "" {
+		t.Fatalf("no bestmove:\n%s", out.String())
+	}
+	b, err := board.ApplyUCIMoves(board.StartFEN, []string{"e2e4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ParseMove(mv); err != nil {
+		t.Fatalf("bestmove %s нелегален в позиции после e2e4 (ход за чёрных): %v", mv, err)
+	}
+}
+
 func TestGoRandomLegal(t *testing.T) {
 	var out bytes.Buffer
 	in := strings.NewReader("position startpos moves e2e4 e7e5\ngo\nquit\n")

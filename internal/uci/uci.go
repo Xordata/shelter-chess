@@ -82,6 +82,8 @@ func parsePosition(fields []string) (string, []string) {
 			fen = strings.Join(parts, " ")
 		}
 		rest = rest[len(parts):]
+	} else if len(rest) > 0 && rest[0] == "startpos" {
+		rest = rest[1:]
 	}
 	var moves []string
 	if len(rest) > 0 && rest[0] == "moves" {
