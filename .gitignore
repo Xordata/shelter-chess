@@ -5,3 +5,4 @@ shelterchess-arm64
 __pycache__/
 *.pyc
 .venv/
+tools/
