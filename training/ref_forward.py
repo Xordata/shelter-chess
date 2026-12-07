@@ -51,11 +51,11 @@ def conv3(x, layer, relu_out):
                 wb = (o * in_ + i) * 9
                 yo = y[o]
                 for kr in range(3):
-                    rr = r + kr - 1
+                    rr = r - kr + 1  # кросс-корреляция, как nn.Conv2d
                     if not 0 <= rr <= 7:
                         continue
                     for kc in range(3):
-                        cc = c + kc - 1
+                        cc = c - kc + 1
                         if not 0 <= cc <= 7:
                             continue
                         yo[rr * 8 + cc] += xv * w[wb + kr * 3 + kc]

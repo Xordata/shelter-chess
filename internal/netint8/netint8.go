@@ -171,7 +171,8 @@ func relu(v float32) float32 {
 	return v
 }
 
-// conv3 — same-padding 3×3 по 8×8, вход [In*64], выход [Out*64].
+// conv3 — same-padding 3×3 по 8×8 в конвенции кросс-корреляции (как
+// nn.Conv2d: out(R,C)=Σ x(R+kr-1,C+kc-1)·W[kr,kc]), вход [In*64], выход [Out*64].
 func conv3(x []float32, L *Layer, reluOut bool) []float32 {
 	out := make([]float32, L.Out*64)
 	for i := 0; i < L.In; i++ {
@@ -186,12 +187,12 @@ func conv3(x []float32, L *Layer, reluOut bool) []float32 {
 				wb := (o*L.In + i) * 9
 				ob := out[o*64 : (o+1)*64]
 				for kr := 0; kr < 3; kr++ {
-					rr := r + kr - 1
+					rr := r - kr + 1
 					if rr < 0 || rr > 7 {
 						continue
 					}
 					for kc := 0; kc < 3; kc++ {
-						cc := c + kc - 1
+						cc := c - kc + 1
 						if cc < 0 || cc > 7 {
 							continue
 						}
