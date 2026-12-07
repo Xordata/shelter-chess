@@ -36,4 +36,4 @@ def load_segments(pattern):
         raise ValueError("нет сегментов по шаблону " + pattern)
     return (torch.from_numpy(np.stack(xs)),
             torch.from_numpy(np.stack(pis)),
-            torch.from_numpy(np.array(vs, dtype=torch.float32)))
+            torch.from_numpy(np.array(vs, dtype=np.float32)))
