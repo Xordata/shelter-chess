@@ -38,6 +38,8 @@ def main():
     ap.add_argument("--max-plies", type=int, default=160)
     ap.add_argument("--softmax-t", type=float, default=40.0)
     ap.add_argument("--value-k", type=float, default=300.0)
+    ap.add_argument("--random-open", type=int, default=8,
+                    help="полуходов случайных легальных ходов в начале (ветвление партий)")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     rng = random.Random(args.seed)
@@ -57,6 +59,10 @@ def play_all(engine, args):
     games = []
     for g in range(args.games):
         board = chess.Board()
+        for _ in range(args.random_open):
+            if board.is_game_over():
+                break
+            board.push(rng.choice(list(board.legal_moves)))
         samples = []  # (bits, policy, value, move_idx) — move заполняем после play
         while not board.is_game_over() and len(samples) * args.sample_every < args.max_plies:
             ply = len(board.move_stack)
