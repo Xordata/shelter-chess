@@ -42,7 +42,6 @@ def main():
                     help="полуходов случайных легальных ходов в начале (ветвление партий)")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
-    rng = random.Random(args.seed)
 
     engine = chess.engine.SimpleEngine.popen_uci(args.sf)
     try:
@@ -56,6 +55,7 @@ def main():
 
 
 def play_all(engine, args):
+    rng = random.Random(args.seed)
     games = []
     for g in range(args.games):
         board = chess.Board()
