@@ -26,6 +26,15 @@ def softmax(scores, t):
     return [e / z for e in exps]
 
 
+def _limit(depth, wall):
+    """Лимит поиска: depth + страховка по wall-clock (UCI 'go time … depth …' —
+    движок останавливается по первому достигнутому лимиту). Страховка от
+    зависших поисков, которые молча съедали часы."""
+    if wall and wall > 0:
+        return chess.engine.Limit(depth=depth, time=wall)
+    return chess.engine.Limit(depth=depth)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sf", required=True)
@@ -41,7 +50,7 @@ def main():
     ap.add_argument("--random-open", type=int, default=8,
                     help="полуходов случайных легальных ходов в начале (ветвление партий)")
     ap.add_argument("--engine-timeout", type=float, default=60.0,
-                    help="сек на один вызов движка; зависший поиск прерывается (анализ — пропуск сэмпла, игра — конец партии)")
+                    help="wall-clock страховка на один поиск (UCI time вместе с depth); 0 = выключить")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -70,12 +79,9 @@ def play_all(engine, args):
             ply = len(board.move_stack)
             sampled = ply % args.sample_every == 0
             if sampled:
-                try:
-                    infos = engine.analyse(board, chess.engine.Limit(depth=args.label_depth),
-                                           multipv=args.multipv, timeout=args.engine_timeout)
-                except chess.engine.TimeoutError:
-                    infos = []
-                    print(f"  предупреждение: анализ завис (ply {ply}), сэмпл пропущен", flush=True)
+                infos = engine.analyse(
+                    board, _limit(args.label_depth, args.engine_timeout),
+                    multipv=args.multipv)
                 scores, idxs = [], []
                 for info in infos:
                     pv = info.get("pv")
@@ -93,12 +99,7 @@ def play_all(engine, args):
                     policy = [(i, p) for i, p in sorted(merged.items())]
                     value = math.tanh(scores[0] / args.value_k)
                     samples.append([planes_bits(board), policy, value, 0])
-            try:
-                mv = engine.play(board, chess.engine.Limit(depth=args.game_depth),
-                                 timeout=args.engine_timeout).move
-            except chess.engine.TimeoutError:
-                print(f"  предупреждение: игра зависла (ply {ply}), партия досрочно", flush=True)
-                break
+            mv = engine.play(board, _limit(args.game_depth, args.engine_timeout)).move
             if sampled and samples:
                 samples[-1][3] = move_idx(mv)
             board.push(mv)
