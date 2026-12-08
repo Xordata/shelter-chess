@@ -40,6 +40,8 @@ def main():
     ap.add_argument("--value-k", type=float, default=300.0)
     ap.add_argument("--random-open", type=int, default=8,
                     help="полуходов случайных легальных ходов в начале (ветвление партий)")
+    ap.add_argument("--engine-timeout", type=float, default=60.0,
+                    help="сек на один вызов движка; зависший поиск прерывается (анализ — пропуск сэмпла, игра — конец партии)")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -68,8 +70,12 @@ def play_all(engine, args):
             ply = len(board.move_stack)
             sampled = ply % args.sample_every == 0
             if sampled:
-                infos = engine.analyse(board, chess.engine.Limit(depth=args.label_depth),
-                                       multipv=args.multipv)
+                try:
+                    infos = engine.analyse(board, chess.engine.Limit(depth=args.label_depth),
+                                           multipv=args.multipv, timeout=args.engine_timeout)
+                except chess.engine.TimeoutError:
+                    infos = []
+                    print(f"  предупреждение: анализ завис (ply {ply}), сэмпл пропущен", flush=True)
                 scores, idxs = [], []
                 for info in infos:
                     pv = info.get("pv")
@@ -87,7 +93,12 @@ def play_all(engine, args):
                     policy = [(i, p) for i, p in sorted(merged.items())]
                     value = math.tanh(scores[0] / args.value_k)
                     samples.append([planes_bits(board), policy, value, 0])
-            mv = engine.play(board, chess.engine.Limit(depth=args.game_depth)).move
+            try:
+                mv = engine.play(board, chess.engine.Limit(depth=args.game_depth),
+                                 timeout=args.engine_timeout).move
+            except chess.engine.TimeoutError:
+                print(f"  предупреждение: игра зависла (ply {ply}), партия досрочно", flush=True)
+                break
             if sampled and samples:
                 samples[-1][3] = move_idx(mv)
             board.push(mv)
@@ -95,7 +106,7 @@ def play_all(engine, args):
         if board.is_checkmate():
             result = 2 if board.turn == chess.WHITE else 0
         games.append((result, [tuple(s) for s in samples]))
-        print(f"игра {g}: plies={len(board.move_stack)} позиций={len(samples)} result={result}")
+        print(f"игра {g}: plies={len(board.move_stack)} позиций={len(samples)} result={result}", flush=True)
     return games
 
 
