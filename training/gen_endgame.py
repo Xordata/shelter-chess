@@ -69,8 +69,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--positions", type=int, default=200)
     ap.add_argument("--label-depth", type=int, default=20)
-    ap.add_argument("--multipv", type=int, default=5)
-    ap.add_argument("--softmax-t", type=float, default=40.0)
+    ap.add_argument("--multipv", type=int, default=1)
+    ap.add_argument("--softmax-t", type=float, default=1.0)
     ap.add_argument("--value-k", type=float, default=300.0)
     ap.add_argument("--engine-timeout", type=float, default=60.0)
     ap.add_argument("--seed", type=int, default=0)
@@ -84,16 +84,24 @@ def main():
             board = random_position(rng)
             if board is None:
                 continue
-            infos = engine.analyse(
-                board, chess.engine.Limit(depth=args.label_depth, time=args.engine_timeout),
-                multipv=args.multipv)
-            scores, idxs = [], []
+            try:
+                infos = engine.analyse(
+                    board, chess.engine.Limit(depth=args.label_depth,
+                                              time=args.engine_timeout),
+                    multipv=args.multipv)
+            except chess.engine.EngineTerminatedError:
+                print(f"  SF упал на ply {i}, перезапуск", flush=True)
+                engine = chess.engine.SimpleEngine.popen_uci(args.sf)
+                continue
+            scores, idxs, mate_d = [], [], None
             for info in infos:
                 pv = info.get("pv")
                 if not pv:
                     continue
                 sc = info["score"].pov(board.turn)
                 if sc.is_mate():
+                    if mate_d is None:
+                        mate_d = sc.mate()
                     scores.append(10000 if sc.mate() > 0 else -10000)
                 else:
                     scores.append(sc.score())
@@ -106,8 +114,11 @@ def main():
                 merged[idx] = merged.get(idx, 0.0) + p
             policy = sorted(merged.items())
             s0 = scores[0]
-            value = 1.0 if s0 >= 9000 else (-1.0 if s0 <= -9000
-                                            else math.tanh(s0 / args.value_k))
+            if mate_d is not None:
+                # дистанция до мата: mate-in-d -> 1 - d/100 (MCTS топкороче)
+                value = math.copysign(1.0 - min(abs(mate_d), 60) / 100.0, mate_d)
+            else:
+                value = math.tanh(s0 / args.value_k)
             batch.append((planes_bits(board), policy, value, idxs[0]))
             if len(batch) == 25:
                 games.append((1, batch))
