@@ -73,57 +73,82 @@ def main():
     ap.add_argument("--softmax-t", type=float, default=1.0)
     ap.add_argument("--value-k", type=float, default=300.0)
     ap.add_argument("--engine-timeout", type=float, default=60.0)
+    ap.add_argument("--pv-depth", type=int, default=6,
+                    help="сколько позиций вдоль PV SF разметить сверх корня (0 — только корень)")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
     rng = random.Random(args.seed)
     engine = chess.engine.SimpleEngine.popen_uci(args.sf)
     games, batch = [], []
+
+    def analyse(bd):
+        return engine.analyse(
+            bd, chess.engine.Limit(depth=args.label_depth,
+                                   time=args.engine_timeout),
+            multipv=args.multipv)
+
+    def label(bd):
+        """Метка одной позиции в batch; True если позиция помечена."""
+        infos = analyse(bd)
+        scores, idxs, mate_d = [], [], None
+        for info in infos:
+            pv = info.get("pv")
+            if not pv:
+                continue
+            sc = info["score"].pov(bd.turn)
+            if sc.is_mate():
+                if mate_d is None:
+                    mate_d = sc.mate()
+                scores.append(10000 if sc.mate() > 0 else -10000)
+            else:
+                scores.append(sc.score())
+            idxs.append(move_idx(pv[0]))
+        if not idxs:
+            return False
+        probs = softmax(scores, args.softmax_t)
+        merged = {}
+        for idx, p in zip(idxs, probs):
+            merged[idx] = merged.get(idx, 0.0) + p
+        policy = sorted(merged.items())
+        s0 = scores[0]
+        if mate_d is not None:
+            # дистанция до мата: mate-in-d -> 1 - d/100 (MCTS топкороче)
+            value = math.copysign(1.0 - min(abs(mate_d), 60) / 100.0, mate_d)
+        else:
+            value = math.tanh(s0 / args.value_k)
+        batch.append((planes_bits(bd), policy, value, idxs[0]))
+        return idxs[0], infos[0].get("pv") or []
+
     try:
         for i in range(args.positions):
             board = random_position(rng)
             if board is None:
                 continue
             try:
-                infos = engine.analyse(
-                    board, chess.engine.Limit(depth=args.label_depth,
-                                              time=args.engine_timeout),
-                    multipv=args.multipv)
+                res = label(board)
+                if res is False:
+                    continue
+                # путь техники: размечаем позиции вдоль PV SF (матевые последовательности)
+                if args.pv_depth:
+                    bd = board.copy()
+                    _, pv = res
+                    for mv in pv[:args.pv_depth]:
+                        if not bd.is_legal(mv):
+                            break
+                        bd.push(mv)
+                        if bd.is_game_over():
+                            break
+                        if label(bd) is False:
+                            break
             except chess.engine.EngineTerminatedError:
                 print(f"  SF упал на ply {i}, перезапуск", flush=True)
                 engine = chess.engine.SimpleEngine.popen_uci(args.sf)
                 continue
-            scores, idxs, mate_d = [], [], None
-            for info in infos:
-                pv = info.get("pv")
-                if not pv:
-                    continue
-                sc = info["score"].pov(board.turn)
-                if sc.is_mate():
-                    if mate_d is None:
-                        mate_d = sc.mate()
-                    scores.append(10000 if sc.mate() > 0 else -10000)
-                else:
-                    scores.append(sc.score())
-                idxs.append(move_idx(pv[0]))
-            if not idxs:
-                continue
-            probs = softmax(scores, args.softmax_t)
-            merged = {}
-            for idx, p in zip(idxs, probs):
-                merged[idx] = merged.get(idx, 0.0) + p
-            policy = sorted(merged.items())
-            s0 = scores[0]
-            if mate_d is not None:
-                # дистанция до мата: mate-in-d -> 1 - d/100 (MCTS топкороче)
-                value = math.copysign(1.0 - min(abs(mate_d), 60) / 100.0, mate_d)
-            else:
-                value = math.tanh(s0 / args.value_k)
-            batch.append((planes_bits(board), policy, value, idxs[0]))
-            if len(batch) == 25:
-                games.append((1, batch))
-                batch = []
-                print(f"{len(games)} групп ({i+1} позиций)", flush=True)
+            while len(batch) >= 25:
+                games.append((1, batch[:25]))
+                batch = batch[25:]
+                print(f"{len(games)} групп ({i+1} корней)", flush=True)
     finally:
         engine.quit()
     if batch:
