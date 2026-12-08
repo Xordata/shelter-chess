@@ -10,6 +10,7 @@ import (
 	"math"
 	"math/rand"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Xordata/shelter-chess/internal/board"
@@ -54,15 +55,30 @@ func main() {
 		maxPly  = flag.Int("maxplies", 400, "лимит полуходов")
 		seed    = flag.Int64("seed", time.Now().UnixNano(), "сид RNG")
 		verbose = flag.Bool("v", false, "печать каждой партии")
+		pgnFile = flag.String("pgn", "", "файл для записи партий (UCI-ходы, одна партия на строку)")
 	)
 	flag.Parse()
+	var pgnOut *os.File
+	if *pgnFile != "" {
+		var ferr error
+		pgnOut, ferr = os.Create(*pgnFile)
+		if ferr != nil {
+			fmt.Println("не записать пгн:", ferr)
+			os.Exit(2)
+		}
+		defer pgnOut.Close()
+	}
 	A := loadSide(*aName, *simsA, *tempA)
 	B := loadSide(*bName, *simsB, *tempB)
 	rng := rand.New(rand.NewSource(*seed))
 	w, d, l := 0, 0, 0
 	for g := 0; g < *games; g++ {
 		aWhite := g%2 == 0
-		res := playMatch(rng, A, B, aWhite, *maxPly)
+		var moves []string
+		res := playMatch(rng, A, B, aWhite, *maxPly, &moves)
+		if pgnOut != nil {
+			fmt.Fprintln(pgnOut, strings.Join(moves, " "))
+		}
 		switch res {
 		case 1:
 			w++
@@ -90,7 +106,7 @@ func sideName(s *side, white bool) string {
 }
 
 // playMatch: +1 победа A, 0 ничья, -1 победа B.
-func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int) int {
+func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, moves *[]string) int {
 	b, _ := board.ParseFEN(board.StartFEN)
 	for ply := 0; ply < maxPly; ply++ {
 		white := b.Turn == board.White
@@ -111,6 +127,7 @@ func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int) int {
 			return 0
 		}
 		b.Make(mv)
+		*moves = append(*moves, mv.UCI())
 	}
 	return 0
 }
