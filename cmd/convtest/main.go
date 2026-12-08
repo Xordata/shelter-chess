@@ -31,6 +31,8 @@ func main() {
 		netPath = flag.String("net", "", "путь к .sch1")
 		sims    = flag.Int("sims", 100, "симуляций сети")
 		maxPl   = flag.Int("maxplies", 80, "лимит полуходов на партию")
+		verbose = flag.Bool("v", false, "печать каждого хода")
+		only    = flag.Int("only", -1, "играть только FEN с этим индексом")
 		seed    = flag.Int64("seed", time.Now().UnixNano(), "сид RNG")
 	)
 	flag.Parse()
@@ -45,6 +47,9 @@ func main() {
 	rng := rand.New(rand.NewSource(*seed))
 	pass := 0
 	for i, fen := range fens {
+		if *only >= 0 && i != *only {
+			continue
+		}
 		b, err := board.ParseFEN(fen)
 		if err != nil {
 			fmt.Printf("FEN %d: ошибка %v\n", i, err)
@@ -69,6 +74,9 @@ func main() {
 				break
 			}
 			b.Make(mv)
+			if *verbose {
+				fmt.Printf("  ply %2d %s %s\n", ply, map[bool]string{true: "Б", false: "Ч"}[white], mv.UCI())
+			}
 			if b.Status() == board.StatusCheckmate {
 				mated = white // мат поставила сторона, сделавшая ход (сеть — белые)
 				break

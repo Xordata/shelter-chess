@@ -14,8 +14,8 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "netcheck: usage: netcheck <file.sch1>")
+	if len(os.Args) < 2 || len(os.Args) > 3 {
+		fmt.Fprintln(os.Stderr, "netcheck: usage: netcheck <file.sch1> [fen]")
 		os.Exit(2)
 	}
 	data, err := os.ReadFile(os.Args[1])
@@ -28,7 +28,14 @@ func main() {
 	}
 	fmt.Printf("SCH1 ok: planes=%d channels=%d blocks=%d headch=%d (%d байт)\n",
 		net.Planes, net.Channels, net.Blocks, net.HeadCh, len(data))
-	b, _ := board.ParseFEN(board.StartFEN)
+	fen := board.StartFEN
+	if len(os.Args) == 3 {
+		fen = os.Args[2]
+	}
+	b, err := board.ParseFEN(fen)
+	if err != nil {
+		panic(err)
+	}
 	ev := mcts.NetEvaluator{Net: net}
 	ms := b.LegalMoves()
 	policy, value := ev.Evaluate(b)

@@ -56,6 +56,7 @@ func main() {
 		seed    = flag.Int64("seed", time.Now().UnixNano(), "сид RNG")
 		verbose = flag.Bool("v", false, "печать каждой партии")
 		pgnFile = flag.String("pgn", "", "файл для записи партий (UCI-ходы, одна партия на строку)")
+		fenList = flag.String("fenlist", "", "файл со стартовыми FEN (по строке на партию, цикл)")
 	)
 	flag.Parse()
 	var pgnOut *os.File
@@ -70,14 +71,31 @@ func main() {
 	}
 	A := loadSide(*aName, *simsA, *tempA)
 	B := loadSide(*bName, *simsB, *tempB)
+	var fens []string
+	if *fenList != "" {
+		data, ferr := os.ReadFile(*fenList)
+		if ferr != nil {
+			fmt.Println("не прочитать fenlist:", ferr)
+			os.Exit(2)
+		}
+		for _, ln := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			if strings.TrimSpace(ln) != "" {
+				fens = append(fens, strings.TrimSpace(ln))
+			}
+		}
+	}
 	rng := rand.New(rand.NewSource(*seed))
 	w, d, l := 0, 0, 0
 	for g := 0; g < *games; g++ {
 		aWhite := g%2 == 0
+		fen := board.StartFEN
+		if len(fens) > 0 {
+			fen = fens[g%len(fens)]
+		}
 		var moves []string
-		res := playMatch(rng, A, B, aWhite, *maxPly, &moves)
+		res := playMatch(rng, A, B, aWhite, *maxPly, fen, &moves)
 		if pgnOut != nil {
-			fmt.Fprintln(pgnOut, strings.Join(moves, " "))
+			fmt.Fprintf(pgnOut, "%s | %s | %d\n", fen, strings.Join(moves, " "), res)
 		}
 		switch res {
 		case 1:
@@ -106,8 +124,8 @@ func sideName(s *side, white bool) string {
 }
 
 // playMatch: +1 победа A, 0 ничья, -1 победа B.
-func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, moves *[]string) int {
-	b, _ := board.ParseFEN(board.StartFEN)
+func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, startFen string, moves *[]string) int {
+	b, _ := board.ParseFEN(startFen)
 	for ply := 0; ply < maxPly; ply++ {
 		white := b.Turn == board.White
 		cur := A
