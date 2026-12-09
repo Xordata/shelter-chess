@@ -14,6 +14,9 @@ type Options struct {
 	Level int
 	// TimeMs — бюджет времени на ход, мс. 0 = без ограничения.
 	TimeMs int
+	// Repeats — счётчик позиций партии (ключи board.PositionKey).
+	// Ходы, воссоздающие уже виденную позицию, штрафуются поиском.
+	Repeats map[string]int
 }
 
 // Engine — контракт: принять позицию (FEN) и вернуть ход в UCI-нотации (e2e4).

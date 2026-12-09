@@ -24,6 +24,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 	}
 	cur, _ := board.ParseFEN(board.StartFEN)
 	opts := engine.Options{Level: 3, TimeMs: 500}
+	hist := map[string]int{}
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
 		if len(fields) == 0 {
@@ -43,6 +44,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 			applyOption(&opts, fields)
 		case "ucinewgame":
 			cur, _ = board.ParseFEN(board.StartFEN)
+			hist = map[string]int{}
 		case "position":
 			fen, moves := parsePosition(fields)
 			nb, err := board.ApplyUCIMoves(fen, moves)
@@ -50,9 +52,12 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 				w("info string " + err.Error())
 			} else {
 				cur = nb
+				hist = buildHistory(fen, moves)
 			}
 		case "go":
-			mv, err := eng.Move(cur.FEN(), opts)
+			o := opts
+			o.Repeats = hist
+			mv, err := eng.Move(cur.FEN(), o)
 			if err != nil {
 				w("info string " + err.Error())
 				mv = "(none)"
@@ -90,6 +95,26 @@ func parsePosition(fields []string) (string, []string) {
 		moves = rest[1:]
 	}
 	return fen, moves
+}
+
+// buildHistory — счётчик позиций партии (стартовая + после каждого хода)
+// для анти-повторного штрафа в поиске.
+func buildHistory(fen string, moves []string) map[string]int {
+	h := map[string]int{}
+	b, err := board.ParseFEN(fen)
+	if err != nil {
+		return h
+	}
+	h[board.PositionKey(b.FEN())]++
+	for _, m := range moves {
+		mv, err := b.ParseMove(m)
+		if err != nil {
+			break
+		}
+		b.Make(mv)
+		h[board.PositionKey(b.FEN())]++
+	}
+	return h
 }
 
 // applyOption поддерживает `setoption name <Key> value <v>` для наших опций.

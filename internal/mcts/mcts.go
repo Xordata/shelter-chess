@@ -36,9 +36,10 @@ type node struct {
 
 // Search — параметры PUCT-поиска.
 type Search struct {
-	Eval   Evaluator
-	C      float64          // константа исследования (обычно 1.0–1.6)
-	Tables []*bitbase.Table // если непусто — табличные позиции играются точно
+	Eval    Evaluator
+	C       float64          // константа исследования (обычно 1.0–1.6)
+	Tables  []*bitbase.Table // если непусто — табличные позиции играются точно
+	Repeats map[string]int   // позиции партии; воссоздание штрафуются (0 = выкл.)
 }
 
 // tableMove — табличный ход и его policy-разметка (one-hot по LegalMoves)
@@ -145,24 +146,43 @@ func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand)
 	for i, c := range root.children {
 		pol[i] = float64(c.visits) / float64(root.visits)
 	}
-	return pick(root, temp, rng), pol, root.valueSum / float64(root.visits), nil
+	return pick(root, temp, rng, s.rootWeights(b, root)), pol, root.valueSum / float64(root.visits), nil
 }
 
-// pick — выбор по распределению visits^(1/T).
-func pick(root *node, temp float64, rng *rand.Rand) board.Move {
-	if temp <= 1e-6 {
-		best := root.children[0]
-		for _, c := range root.children[1:] {
-			if c.visits > best.visits {
-				best = c
-			}
-		}
-		return best.move
-	}
-	var sum float64
+// rootWeights — эффективные веса детей root'а: visits с анти-повторным
+// штрафом ×0.2^k за каждое воссоздание уже виденной в партии позиции.
+func (s *Search) rootWeights(b *board.Board, root *node) []float64 {
 	w := make([]float64, len(root.children))
 	for i, c := range root.children {
-		w[i] = math.Pow(float64(c.visits), 1.0/temp)
+		v := float64(c.visits)
+		if len(s.Repeats) > 0 {
+			b.Make(c.move)
+			key := board.PositionKey(b.FEN())
+			b.Unmake()
+			if r := s.Repeats[key]; r > 0 {
+				v *= math.Pow(0.2, float64(r))
+			}
+		}
+		w[i] = v
+	}
+	return w
+}
+
+// pick — выбор по распределению weights^(1/T) (weights = visits с анти-повторным штрафом).
+func pick(root *node, temp float64, rng *rand.Rand, weights []float64) board.Move {
+	if temp <= 1e-6 {
+		best, bi := weights[0], 0
+		for i, v := range weights[1:] {
+			if v > best {
+				best, bi = v, i+1
+			}
+		}
+		return root.children[bi].move
+	}
+	var sum float64
+	w := make([]float64, len(weights))
+	for i, v := range weights {
+		w[i] = math.Pow(v, 1.0/temp)
 		sum += w[i]
 	}
 	r := rng.Float64() * sum
@@ -206,7 +226,7 @@ func (e Engine) Move(fen string, opts engine.Options) (string, error) {
 	if opts.Simulations > 0 {
 		sims = opts.Simulations
 	}
-	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin()}
+	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats}
 	mv, err := s.Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
 	if err != nil {
 		return "", err
