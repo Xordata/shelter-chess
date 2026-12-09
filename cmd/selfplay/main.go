@@ -13,6 +13,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Xordata/shelter-chess/internal/bitbase"
 	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/mcts"
 	"github.com/Xordata/shelter-chess/internal/netint8"
@@ -54,6 +55,9 @@ func main() {
 	}
 	rng := rand.New(rand.NewSource(*seed))
 	s := &mcts.Search{Eval: ev, C: 1.25}
+	if _, isNet := ev.(mcts.NetEvaluator); isNet {
+		s.Tables = bitbase.Builtin()
+	}
 	gs := make([]segments.Game, 0, *games)
 	for i := 0; i < *games; i++ {
 		g := playGame(s, rng, *sims, *temp, *maxPly)

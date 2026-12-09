@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Xordata/shelter-chess/internal/bitbase"
 	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/mcts"
 	"github.com/Xordata/shelter-chess/internal/netint8"
@@ -133,6 +134,9 @@ func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, startFen stri
 			cur = B
 		}
 		s := &mcts.Search{Eval: cur.ev, C: 1.25}
+		if _, isNet := cur.ev.(mcts.NetEvaluator); isNet {
+			s.Tables = bitbase.Builtin()
+		}
 		mv, err := s.Run(b, cur.sims, cur.temp, rng)
 		if err != nil {
 			// мат/пат: ходящий проиграл (мат) или ничья (пат)

@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"time"
 
+	"github.com/Xordata/shelter-chess/internal/bitbase"
 	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/engine"
 )
@@ -35,8 +36,31 @@ type node struct {
 
 // Search — параметры PUCT-поиска.
 type Search struct {
-	Eval Evaluator
-	C    float64 // константа исследования (обычно 1.0–1.6)
+	Eval   Evaluator
+	C      float64          // константа исследования (обычно 1.0–1.6)
+	Tables []*bitbase.Table // если непусто — табличные позиции играются точно
+}
+
+// tableMove — табличный ход и его policy-разметка (one-hot по LegalMoves)
+// плюс value в шкале обучающих меток. ok=false — позиция вне таблиц.
+func (s *Search) tableMove(b *board.Board) (board.Move, []float64, float64, bool) {
+	outcome, dtm := bitbase.Query(s.Tables, b)
+	if outcome != bitbase.SideWins && outcome != bitbase.SideLoses {
+		return board.Move{}, nil, 0, false
+	}
+	mv, ok := bitbase.BestMove(s.Tables, b)
+	if !ok {
+		return board.Move{}, nil, 0, false
+	}
+	legal := b.LegalMoves()
+	pol := make([]float64, len(legal))
+	for i, m := range legal {
+		if m == mv {
+			pol[i] = 1
+		}
+	}
+	v, _ := bitbase.Value(outcome, dtm)
+	return mv, pol, v, true
 }
 
 // search возвращает оценку со стороны стороны хода в позиции b.
@@ -103,6 +127,11 @@ func (s *Search) Run(b *board.Board, sims int, temp float64, rng *rand.Rand) (bo
 // RunFull — Run + корневые статистики для самоигры: распределение визитов
 // (policy-цель, порядок = LegalMoves) и root value со стороны ходящего.
 func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand) (board.Move, []float64, float64, error) {
+	if len(s.Tables) > 0 {
+		if mv, pol, v, ok := s.tableMove(b); ok {
+			return mv, pol, v, nil
+		}
+	}
 	root := &node{}
 	for i := 0; i < sims; i++ {
 		v := s.search(b, root)
@@ -177,7 +206,8 @@ func (e Engine) Move(fen string, opts engine.Options) (string, error) {
 	if opts.Simulations > 0 {
 		sims = opts.Simulations
 	}
-	mv, err := (&Search{Eval: e.Eval, C: 1.25}).Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
+	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin()}
+	mv, err := s.Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
 	if err != nil {
 		return "", err
 	}

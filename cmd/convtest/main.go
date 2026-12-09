@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Xordata/shelter-chess/internal/bitbase"
 	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/mcts"
 	"github.com/Xordata/shelter-chess/internal/netint8"
@@ -61,7 +62,7 @@ func main() {
 			var mv board.Move
 			var serr error
 			if white { // сеть — белые (все FEN w)
-				s := &mcts.Search{Eval: mcts.NetEvaluator{Net: net}, C: 1.25}
+				s := &mcts.Search{Eval: mcts.NetEvaluator{Net: net}, C: 1.25, Tables: bitbase.Builtin()}
 				mv, serr = s.Run(b, *sims, 0.1, rng)
 			} else {
 				s := &mcts.Search{Eval: mcts.Material{}, C: 1.25}
