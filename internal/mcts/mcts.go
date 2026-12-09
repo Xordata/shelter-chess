@@ -13,6 +13,7 @@ import (
 	"github.com/Xordata/shelter-chess/internal/bitbase"
 	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/engine"
+	"github.com/Xordata/shelter-chess/internal/tactics"
 )
 
 // ErrNoMoves — в позиции нет ходов (мат/пат), искать нечего.
@@ -40,6 +41,50 @@ type Search struct {
 	C       float64          // константа исследования (обычно 1.0–1.6)
 	Tables  []*bitbase.Table // если непусто — табличные позиции играются точно
 	Repeats map[string]int   // позиции партии; воссоздание штрафуются (0 = выкл.)
+	Tactics bool             // корневой фильтр зевков (для игры с человеком)
+}
+
+// tacticalFilter — две поправки к весам детей root'а:
+//  1. штраф ×0.01 ходам, после которых наша фигура ≥3 висит БЕЗ компенсации
+//     взятия (ход сам что-то съел не дешевле);
+//  2. если у соперника висит фигура ≥3 — выбор ограничивается взятиями
+//     висящих фигур (сохраняя относительные веса между ними).
+func (s *Search) tacticalFilter(b *board.Board, root *node, w []float64) []float64 {
+	me := b.Turn
+	opp := board.Color(1 - me)
+	for i, c := range root.children {
+		capVal := 0
+		if p := b.Sq[c.move.To]; p != 0 {
+			capVal = tactics.Value(board.Kind(p & 7))
+		}
+		b.Make(c.move)
+		h := tactics.Hanging(b, me, 3)
+		b.Unmake()
+		loss := 0
+		for _, v := range h {
+			loss += v
+		}
+		if loss > capVal {
+			w[i] *= 0.01
+		}
+	}
+	if hang := tactics.Hanging(b, opp, 3); len(hang) > 0 {
+		any := false
+		for _, c := range root.children {
+			if _, ok := hang[c.move.To]; ok {
+				any = true
+				break
+			}
+		}
+		if any {
+			for i, c := range root.children {
+				if _, ok := hang[c.move.To]; !ok {
+					w[i] = 0
+				}
+			}
+		}
+	}
+	return w
 }
 
 // tableMove — табличный ход и его policy-разметка (one-hot по LegalMoves)
@@ -146,7 +191,11 @@ func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand)
 	for i, c := range root.children {
 		pol[i] = float64(c.visits) / float64(root.visits)
 	}
-	return pick(root, temp, rng, s.rootWeights(b, root)), pol, root.valueSum / float64(root.visits), nil
+	w := s.rootWeights(b, root)
+	if s.Tactics {
+		w = s.tacticalFilter(b, root, w)
+	}
+	return pick(root, temp, rng, w), pol, root.valueSum / float64(root.visits), nil
 }
 
 // rootWeights — эффективные веса детей root'а: visits с анти-повторным
@@ -226,7 +275,7 @@ func (e Engine) Move(fen string, opts engine.Options) (string, error) {
 	if opts.Simulations > 0 {
 		sims = opts.Simulations
 	}
-	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats}
+	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats, Tactics: opts.Tactics}
 	mv, err := s.Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
 	if err != nil {
 		return "", err

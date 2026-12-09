@@ -23,7 +23,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 		bw.Flush()
 	}
 	cur, _ := board.ParseFEN(board.StartFEN)
-	opts := engine.Options{Level: 3, TimeMs: 500}
+	opts := engine.Options{Level: 3, TimeMs: 500, Tactics: true}
 	hist := map[string]int{}
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
@@ -37,6 +37,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 			w("option name Level spin default 3 min 1 max 5")
 			w("option name Simulations spin default 0 min 0 max 10000")
 			w("option name MoveTimeMs spin default 500 min 10 max 60000")
+			w("option name Tactics check default true")
 			w("uciok")
 		case "isready":
 			w("readyok")
@@ -133,7 +134,12 @@ func applyOption(opts *engine.Options, fields []string) {
 	if valIdx < 0 {
 		return
 	}
-	v, err := strconv.Atoi(fields[valIdx])
+	raw := fields[valIdx]
+	if key == "tactics" {
+		opts.Tactics = raw == "1" || strings.EqualFold(raw, "true")
+		return
+	}
+	v, err := strconv.Atoi(raw)
 	if err != nil {
 		return
 	}
