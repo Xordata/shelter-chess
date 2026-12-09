@@ -44,6 +44,22 @@ func TestKnightUnderAttack(t *testing.T) {
 	}
 }
 
+func TestQueenSacOnCheaperAttacker(t *testing.T) {
+	// паттерн 5.Qa5?? из второй партии: ферзь защищён пешкой b4,
+	// но бьётся конём c6 (3 < 9) — размен проигрывает ферзя
+	b, _ := board.ParseFEN("4k3/8/2n5/8/QP6/8/8/4K3 w - - 0 5")
+	mv, err := b.ParseMove("a4a5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Make(mv)
+	h := Hanging(b, board.White, 3)
+	if h[64] != 9 { // a5 = r=4,f=0 → 64
+		t.Errorf("Qa5 под коня не помечен потерей: %v", h)
+	}
+	b.Unmake()
+}
+
 func TestDefendedPieceNotFlagged(t *testing.T) {
 	// конь c4 защищён пешкой b3 — не висит
 	b, _ := board.ParseFEN("4k3/8/8/4n3/2N5/1P6/8/4K3 b - - 0 1")

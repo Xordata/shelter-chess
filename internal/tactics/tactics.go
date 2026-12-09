@@ -22,16 +22,24 @@ var (
 
 func onBoard(sq int) bool { return sq&0x88 == 0 }
 
-// attackers — сколько фигур цвета by бьют поле sq (псевдо-атаки, связки не учитываются).
-func attackers(b *board.Board, sq uint8, by board.Color) int {
-	n := 0
+// attackers — сколько фигур цвета by бьют поле sq и ценность самой дешёвой
+// из них (0, если бьющих нет). Псевдо-атаки, связки не учитываются.
+func attackers(b *board.Board, sq uint8, by board.Color) (int, int) {
+	n, minV := 0, 0
+	seen := func(k board.Kind) {
+		v := Value(k)
+		n++
+		if minV == 0 || v < minV {
+			minV = v
+		}
+	}
 	// пешки: белая бьёт вперёд-наискосок => стоит на sq-17/sq-15
 	if by == board.White {
 		for _, d := range []int{-17, -15} {
 			t := int(sq) + d
 			if onBoard(t) && b.Sq[t] != 0 && board.Kind(b.Sq[t]&7) == board.Pawn &&
 				board.Color(b.Sq[t]>>3) == board.White {
-				n++
+				seen(board.Pawn)
 			}
 		}
 	} else {
@@ -39,7 +47,7 @@ func attackers(b *board.Board, sq uint8, by board.Color) int {
 			t := int(sq) + d
 			if onBoard(t) && b.Sq[t] != 0 && board.Kind(b.Sq[t]&7) == board.Pawn &&
 				board.Color(b.Sq[t]>>3) == board.Black {
-				n++
+				seen(board.Pawn)
 			}
 		}
 	}
@@ -47,14 +55,14 @@ func attackers(b *board.Board, sq uint8, by board.Color) int {
 		t := int(sq) + int(d)
 		if onBoard(t) && b.Sq[t] != 0 && board.Kind(b.Sq[t]&7) == board.Knight &&
 			board.Color(b.Sq[t]>>3) == by {
-			n++
+			seen(board.Knight)
 		}
 	}
 	for _, d := range kingOff {
 		t := int(sq) + int(d)
 		if onBoard(t) && b.Sq[t] != 0 && board.Kind(b.Sq[t]&7) == board.King &&
 			board.Color(b.Sq[t]>>3) == by {
-			n++
+			n++ // король — только в счётчик (в размен не идёт, minV не занижает)
 		}
 	}
 	scan := func(dirs []int8, want ...board.Kind) {
@@ -65,7 +73,7 @@ func attackers(b *board.Board, sq uint8, by board.Color) int {
 						k := board.Kind(p & 7)
 						for _, w := range want {
 							if k == w {
-								n++
+								seen(k)
 							}
 						}
 					}
@@ -76,11 +84,13 @@ func attackers(b *board.Board, sq uint8, by board.Color) int {
 	}
 	scan(bishopOff, board.Bishop, board.Queen)
 	scan(rookOff, board.Rook, board.Queen)
-	return n
+	return n, minV
 }
 
-// Hanging — поля фигур цвета victim (не король, ценность >= minVal),
-// атакованных больше, чем защищённых. Значение — ценность фигуры.
+// Hanging — поля фигур цвета victim (не король, ценность >= minVal), которые
+// фактически теряются: либо их бьёт более дешёвая фигура (размен не в нашу
+// пользу, даже если они защищены), либо атакующих больше, чем защитников.
+// Значение — ценность фигуры.
 func Hanging(b *board.Board, victim board.Color, minVal int) map[uint8]int {
 	opp := board.Color(1 - victim)
 	out := map[uint8]int{}
@@ -99,7 +109,12 @@ func Hanging(b *board.Board, victim board.Color, minVal int) map[uint8]int {
 			if v < minVal {
 				continue
 			}
-			if attackers(b, sq, opp) > attackers(b, sq, victim) {
+			a, minA := attackers(b, sq, opp)
+			if a == 0 {
+				continue
+			}
+			d, _ := attackers(b, sq, victim)
+			if minA < v || a > d {
 				out[sq] = v
 			}
 		}
