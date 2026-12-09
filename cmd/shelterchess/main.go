@@ -2,12 +2,16 @@
 // Говорит по UCI через stdin/stdout; чистый Go, CGO_ENABLED=0.
 //
 // -net file.sch1 — играть обученной сетью (без флага — эвристика Material).
+// Ключи задаются в командной строке и защищают опции от setoption:
+// -level 5 (1..5), -sims 2000 (перебивает level), -movetime 500 (мс),
+// -tactics=false — выключить фильтр зевков.
 package main
 
 import (
 	"flag"
 	"os"
 
+	"github.com/Xordata/shelter-chess/internal/engine"
 	"github.com/Xordata/shelter-chess/internal/mcts"
 	"github.com/Xordata/shelter-chess/internal/netint8"
 	"github.com/Xordata/shelter-chess/internal/uci"
@@ -15,6 +19,10 @@ import (
 
 func main() {
 	netPath := flag.String("net", "", "файл весов SCH1 (пусто — заглушка Material)")
+	level := flag.Int("level", 3, "уровень 1..5 (бюджет симуляций и температура)")
+	sims := flag.Int("sims", 0, "симуляций на ход (0 = по уровню; >0 перебивает уровень)")
+	movetime := flag.Int("movetime", 500, "миллисекунд на ход (справочно)")
+	tactics := flag.Bool("tactics", true, "фильтр зевков: не вешать фигуры, брать бесплатные")
 	flag.Parse()
 	var ev mcts.Evaluator = mcts.Material{}
 	if *netPath != "" {
@@ -29,7 +37,23 @@ func main() {
 		ev = mcts.NetEvaluator{Net: net}
 	}
 	eng := mcts.Engine{Eval: ev}
-	if err := uci.Run(os.Stdin, os.Stdout, eng); err != nil {
+	opts := engine.Options{
+		Level: *level, Simulations: *sims, TimeMs: *movetime, Tactics: *tactics,
+		Locked: map[string]bool{},
+	}
+	flag.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "level":
+			opts.Locked["level"] = true
+		case "sims":
+			opts.Locked["simulations"] = true
+		case "movetime":
+			opts.Locked["movetimems"] = true
+		case "tactics":
+			opts.Locked["tactics"] = true
+		}
+	})
+	if err := uci.Run(os.Stdin, os.Stdout, eng, opts); err != nil {
 		os.Exit(1)
 	}
 }

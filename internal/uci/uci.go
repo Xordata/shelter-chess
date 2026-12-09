@@ -15,7 +15,8 @@ import (
 )
 
 // Run читает UCI-команды из in и пишет ответы в out до quit или EOF.
-func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
+// defaults (необязательный) — стартовые опции вместо Level 3 / Tactics on.
+func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Options) error {
 	sc := bufio.NewScanner(in)
 	bw := bufio.NewWriter(out)
 	w := func(s string) {
@@ -24,6 +25,9 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 	}
 	cur, _ := board.ParseFEN(board.StartFEN)
 	opts := engine.Options{Level: 3, TimeMs: 500, Tactics: true}
+	if len(defaults) > 0 {
+		opts = defaults[0]
+	}
 	hist := map[string]int{}
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
@@ -34,10 +38,10 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine) error {
 		case "uci":
 			w("id name Shelter Chess 0.1.0")
 			w("id author Xordata")
-			w("option name Level spin default 3 min 1 max 5")
-			w("option name Simulations spin default 0 min 0 max 10000")
-			w("option name MoveTimeMs spin default 500 min 10 max 60000")
-			w("option name Tactics check default true")
+			w(fmt.Sprintf("option name Level type spin default %d min 1 max 5", opts.Level))
+			w(fmt.Sprintf("option name Simulations type spin default %d min 0 max 10000", opts.Simulations))
+			w(fmt.Sprintf("option name MoveTimeMs type spin default %d min 10 max 60000", opts.TimeMs))
+			w(fmt.Sprintf("option name Tactics type check default %v", opts.Tactics))
 			w("uciok")
 		case "isready":
 			w("readyok")
@@ -135,6 +139,9 @@ func applyOption(opts *engine.Options, fields []string) {
 		return
 	}
 	raw := fields[valIdx]
+	if opts.Locked[key] {
+		return
+	}
 	if key == "tactics" {
 		opts.Tactics = raw == "1" || strings.EqualFold(raw, "true")
 		return

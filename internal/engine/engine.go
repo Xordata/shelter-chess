@@ -19,6 +19,8 @@ type Options struct {
 	Repeats map[string]int
 	// Tactics — корневой фильтр зевков (не вешать фигуры, брать бесплатные).
 	Tactics bool
+	// Locked — ключи UCI-опций, заданные командной строкой: setoption их не меняет.
+	Locked map[string]bool
 }
 
 // Engine — контракт: принять позицию (FEN) и вернуть ход в UCI-нотации (e2e4).
