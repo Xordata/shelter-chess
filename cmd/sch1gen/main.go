@@ -48,6 +48,37 @@ func main() {
 	if err := os.WriteFile("internal/netint8/testdata/net_small.sch1", n.Serialize(), 0o644); err != nil {
 		panic(err)
 	}
+	// v2-фикстура: тот же conv-граф + один attn-блок после ствола (heads=2).
+	const heads = 2
+	na := &netint8.Net{Version: 2, Planes: planes, Channels: channels, Blocks: blocks, HeadCh: headch}
+	mkAttn := func(c, h int) netint8.Layer {
+		L := netint8.Layer{Kind: netint8.KindAttn, In: c, Out: c, Heads: h,
+			WScale: 0.003, OScale: 0.004, PosScale: 0.005,
+			Gamma: make([]float32, c), Beta: make([]float32, c),
+			WQKV: make([]int8, 3*c*c), WO: make([]int8, c*c), WPos: make([]int8, 64*c)}
+		for i := range L.WQKV {
+			L.WQKV[i] = int8(rng.Intn(255) - 127)
+		}
+		for i := range L.WO {
+			L.WO[i] = int8(rng.Intn(255) - 127)
+		}
+		for i := range L.WPos {
+			L.WPos[i] = int8(rng.Intn(255) - 127)
+		}
+		for i := range L.Gamma {
+			L.Gamma[i] = float32(1 + rng.Float64()*0.1 - 0.05)
+		}
+		for i := range L.Beta {
+			L.Beta[i] = float32(rng.Float64()*0.1 - 0.05)
+		}
+		return L
+	}
+	na.Layers = append(na.Layers, n.Layers[:1+2*blocks]...) // input conv + ствол
+	na.Layers = append(na.Layers, mkAttn(channels, heads))
+	na.Layers = append(na.Layers, n.Layers[1+2*blocks:]...) // головы
+	if err := os.WriteFile("internal/netint8/testdata/net_attn.sch1", na.Serialize(), 0o644); err != nil {
+		panic(err)
+	}
 	in := make([]float32, planes*64)
 	for i := range in {
 		in[i] = float32(rng.Float64())

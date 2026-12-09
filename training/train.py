@@ -24,6 +24,8 @@ def main():
     ap.add_argument("--channels", type=int, default=96)
     ap.add_argument("--blocks", type=int, default=6)
     ap.add_argument("--headch", type=int, default=16)
+    ap.add_argument("--heads", type=int, default=0,
+                    help="v2: голов внимания в attn-блоке после ствола (0 = чистый conv v1)")
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=2e-3)
@@ -35,8 +37,9 @@ def main():
     if args.init:
         net, geo = load_sch1(args.init)
         assert geo[1:] == (args.channels, args.blocks, args.headch), "геометрия --init не совпала"
+        assert getattr(net, "heads", 0) == args.heads, "heads у --init не совпал с --heads"
     else:
-        net = Net(args.planes, args.channels, args.blocks, args.headch)
+        net = Net(args.planes, args.channels, args.blocks, args.headch, args.heads)
     dl = DataLoader(TensorDataset(x, pi, v), batch_size=args.batch, shuffle=True,
                     num_workers=2, pin_memory=False)
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)

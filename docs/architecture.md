@@ -35,14 +35,31 @@
 - Формат файла весов `SCH1` (реализован в `internal/netint8`, LE):
 
   ```
-  "SCH1" u8[4] | version u32=1 | planes u32 | channels u32 | blocks u32 | headch u32 | nlayers u32
+  "SCH1" u8[4] | version u32 (1|2) | planes u32 | channels u32 | blocks u32 | headch u32 | nlayers u32
   nlayers × { kind u8 (1=conv3,2=fc) | in u32 | out u32 | wscale f32
               | bias f32[out] | w int8[in*out*(9|1)] }
   ```
 
-  nlayers = 1 + 2·blocks + 5, порядок графа фиксирован:
+  v1: nlayers = 1 + 2·blocks + 5, порядок графа фиксирован:
   input conv → blocks×(conv+relu, conv, skip+relu) → policy(conv+relu, GAP, FC→4096)
   → value(conv+relu, GAP, FC→64+relu, FC→1, tanh).
+
+  **v2 (реализовано): один attn-блок после residual-ствола, перед головами.**
+  nlayers = 1 + 2·blocks + 6; слой с индексом 1+2·blocks обязан быть attn,
+  attn запрещён в v1 (Parse отвергает). Тело attn-слоя:
+
+  ```
+  kind=3 u8 | in u32=C | out u32=C | heads u8 (C % heads == 0)
+  | qkv_scale f32 | o_scale f32 | pos_scale f32
+  | gamma f32[C] | beta f32[C]            (LN, не квантуются)
+  | wqkv int8[3C*C] | wo int8[C*C] | pos int8[64*C]   (o-major / sq-major)
+  ```
+
+  Семантика: `y = x + Wo·MHA(LN(x)+pos)` — LN по каналам на клетке
+  (смещённая дисперсия, eps=1e-5, как nn.LayerNorm), softmax вычитает максимум
+  строки, масштаб логитов внимания 1/√(C/heads). Веса внимания обучаются
+  только с QAT (fake-quant в forward `training/model.py`), повторный экспорт
+  побитово точен — test_parity.py держит для attn roundtrip допуск 1e-5.
 - **v0 интерпретатора: активации float32, веса int8 («fake quant», как QAT
   в PyTorch)** — верифицирован независимым Python-референсом
   (`training/ref_forward.py` + фикстура `cmd/sch1gen`). Настоящий int8-путь
@@ -71,7 +88,8 @@ crc32 u32 (по всем предыдущим байтам)
   читатель-верификатор: `training/read_segment.py` (stdlib, будущая точка
   входа тренера).
 
-## SCH1 v2 — внимание (запланировано, решение владельца 07.12)
+## SCH1 v2 — внимание (решение владельца 07.12; формат, интерпретатор и
+треугольник верификации реализованы 09.12; эксперимент-гейт — см. pending)
 
 Мотивация: свёртка 3×3 плохо собирает дальнобойные отношения (защита через
 всю доску, связи, матовые сети); трансформер поверх ствола — то, на чём
