@@ -39,7 +39,7 @@ func main() {
 	eng := mcts.Engine{Eval: ev}
 	opts := engine.Options{
 		Level: *level, Simulations: *sims, TimeMs: *movetime, Tactics: *tactics,
-		Locked: map[string]bool{},
+		Locked: map[string]bool{}, Net: *netPath,
 	}
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {

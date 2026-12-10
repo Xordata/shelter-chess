@@ -7,6 +7,8 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -62,6 +64,18 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 		case "go":
 			o := opts
 			o.Repeats = hist
+			netName := o.Net
+			if netName == "" {
+				netName = "material"
+			}
+			keys := make([]string, 0, len(o.Locked))
+			for k := range o.Locked {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			w(fmt.Sprintf("info string net=%s level=%d sims=%d movetime=%d tactics=%v cli=[%s] go=[%s]",
+				filepath.Base(netName), o.Level, o.Simulations, o.TimeMs, o.Tactics,
+				strings.Join(keys, ","), strings.Join(fields[1:], " ")))
 			mv, err := eng.Move(cur.FEN(), o)
 			if err != nil {
 				w("info string " + err.Error())

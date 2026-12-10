@@ -21,6 +21,8 @@ type Options struct {
 	Tactics bool
 	// Locked — ключи UCI-опций, заданные командной строкой: setoption их не меняет.
 	Locked map[string]bool
+	// Net — путь загруженной сети ("" = Material-заглушка). Только для info string.
+	Net string
 }
 
 // Engine — контракт: принять позицию (FEN) и вернуть ход в UCI-нотации (e2e4).
