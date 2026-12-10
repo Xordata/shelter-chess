@@ -6,7 +6,7 @@ import (
 	"github.com/Xordata/shelter-chess/internal/board"
 )
 
-//go:embed data/kqk.bin data/krk.bin
+//go:embed data/kqk.bin data/krk.bin data/kpk.bin
 var tableFS embed.FS
 
 var (
@@ -14,10 +14,11 @@ var (
 	builtinOK bool
 )
 
-// Builtin — вкомпилированные проверенные таблицы KQK/KRK (bbsolve: 0 расхождений).
+// Builtin — вкомпилированные проверенные таблицы KQK/KRK/KPK
+// (bbsolve: 0 расхождений с независимым решателем).
 func Builtin() []*Table {
 	if !builtinOK {
-		for _, name := range []string{"data/kqk.bin", "data/krk.bin"} {
+		for _, name := range []string{"data/kqk.bin", "data/krk.bin", "data/kpk.bin"} {
 			data, err := tableFS.ReadFile(name)
 			if err != nil {
 				panic("bitbase: embed " + name + ": " + err.Error())

@@ -220,6 +220,201 @@ func genLongRange(queen bool) []uint8 {
 	return dtm
 }
 
+// knightAtk — поля, атакуемые конём с s.
+var knightAtk [64]uint64
+
+func init() {
+	for s := 0; s < 64; s++ {
+		f, r := s&7, s>>3
+		for _, d := range [][2]int{{1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}} {
+			nf, nr := f+d[0], r+d[1]
+			if nf >= 0 && nf < 8 && nr >= 0 && nr < 8 {
+				knightAtk[s] |= bit(nr*8 + nf)
+			}
+		}
+	}
+}
+
+// bishopRay — диагонали со слона на s (блокеры — occ).
+func bishopRay(s int, occ uint64) uint64 {
+	var m uint64
+	for _, d := range [][2]int{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}} {
+		c, r := s&7+d[0], s>>3+d[1]
+		for c >= 0 && c < 8 && r >= 0 && r < 8 {
+			sq := r*8 + c
+			m |= bit(sq)
+			if occ&bit(sq) != 0 {
+				break
+			}
+			c += d[0]
+			r += d[1]
+		}
+	}
+	return m
+}
+
+// genKPK — KPK DTM. Индекс ((wk*64+bk)*48+(p-8))*2+stm, p — поле пешки 8..55.
+// Превращение: Q/R — значения из таблиц KQK/KRK (взрослая позиция после хода),
+// B/N — только немедленный мат (KNK/KBK теоретически ничьи).
+func genKPK(kqk, krk []uint8) []uint8 {
+	n := 64 * 64 * 48 * 2
+	dtm := make([]uint8, n)
+	for i := range dtm {
+		dtm[i] = U
+	}
+	idx := func(wk, bk, p, stm int) int { return ((wk*64+bk)*48+(p-8))*2 + stm }
+
+	type pk struct{ wk, bk, q int }
+	bnCache := map[pk][2]bool{}
+	// mateBN — мат от немедленного превращения в B/N на q (черные ходят).
+	mateBN := func(wk, bk, q int) [2]bool {
+		k := pk{wk, bk, q}
+		if v, ok := bnCache[k]; ok {
+			return v
+		}
+		var res [2]bool
+		for bi := 0; bi < 2; bi++ {
+			atk := func(t int) bool {
+				if bi == 0 {
+					return bishopRay(q, bit(wk))&bit(t) != 0
+				}
+				return knightAtk[q]&bit(t) != 0
+			}
+			if !atk(bk) {
+				continue
+			}
+			esc := 0
+			for _, t := range kingMoves[bk] {
+				if t == wk || kingMask[wk]&bit(t) != 0 {
+					continue
+				}
+				if t == q {
+					if kingMask[wk]&bit(q) == 0 {
+						esc++
+					}
+					continue
+				}
+				if !atk(t) {
+					esc++
+				}
+			}
+			res[bi] = esc == 0
+		}
+		bnCache[k] = res
+		return res
+	}
+
+	for pass := 1; ; pass++ {
+		changed := 0
+		for wk := 0; wk < 64; wk++ {
+			for bk := 0; bk < 64; bk++ {
+				if kingMask[bk]&bit(wk) != 0 {
+					continue
+				}
+				for p := 8; p < 56; p++ {
+					if p == wk || p == bk {
+						continue
+					}
+					pa, pb := -1, -1
+					if p&7 > 0 {
+						pa = p + 7
+					}
+					if p&7 < 7 {
+						pb = p + 9
+					}
+					// --- белые ходят: min(1+дети)
+					best := 300
+					for _, w2 := range kingMoves[wk] {
+						if w2 == bk || w2 == p || kingMask[w2]&bit(bk) != 0 {
+							continue
+						}
+						if d := dtm[idx(w2, bk, p, 1)]; d != U && int(d)+1 < best {
+							best = int(d) + 1
+						}
+					}
+					q := p + 8
+					if q != wk && q != bk {
+						if q >= 56 { // превращение
+							ti := ((wk*64+bk)*64 + q) * 2
+							if d := kqk[ti+1]; d != U && int(d)+1 < best {
+								best = int(d) + 1
+							}
+							if d := krk[ti+1]; d != U && int(d)+1 < best {
+								best = int(d) + 1
+							}
+							if mb := mateBN(wk, bk, q); (mb[0] || mb[1]) && 1 < best {
+								best = 1
+							}
+						} else if d := dtm[idx(wk, bk, q, 1)]; d != U && int(d)+1 < best {
+							best = int(d) + 1
+						}
+						if p < 16 && q < 56 { // ход на 2 с 2-й горизонтали
+							if q2 := p + 16; q2 != wk && q2 != bk {
+								if d := dtm[idx(wk, bk, q2, 1)]; d != U && int(d)+1 < best {
+									best = int(d) + 1
+								}
+							}
+						}
+					}
+					i0 := idx(wk, bk, p, 0)
+					if best != 300 && best < int(dtm[i0]) {
+						dtm[i0] = uint8(best)
+						changed++
+					}
+					// --- чёрные ходят: король; взятие пешки — ничья
+					i1 := idx(wk, bk, p, 1)
+					inChk := bk == pa || bk == pb
+					kids, mx, all := 0, 0, true
+					for _, t := range kingMoves[bk] {
+						if t == wk || kingMask[wk]&bit(t) != 0 || t == pa || t == pb {
+							continue
+						}
+						if t == p {
+							if kingMask[wk]&bit(p) != 0 {
+								continue // пешка защищена
+							}
+							kids++
+							all = false // взятие -> K+K ничья
+							continue
+						}
+						kids++
+						d := dtm[idx(wk, t, p, 0)]
+						if d == U {
+							all = false
+						} else if int(d)+1 > mx {
+							mx = int(d) + 1
+						}
+					}
+					if kids == 0 {
+						if inChk {
+							dtm[i1] = 0 // мат
+						}
+						// пат — остаётся U
+					} else if all && (dtm[i1] == U || uint8(mx) < dtm[i1]) {
+						dtm[i1] = uint8(mx)
+						changed++
+					}
+				}
+			}
+		}
+		if changed == 0 {
+			fmt.Printf("KPK: сходимость за %d проходов\n", pass)
+			break
+		}
+	}
+	resolved, maxD := 0, 0
+	for _, v := range dtm {
+		if v != U {
+			resolved++
+			if int(v) > maxD {
+				maxD = int(v)
+			}
+		}
+	}
+	fmt.Printf("KPK: resolved %d/%d, maxDTM %d\n", resolved, n, maxD)
+	return dtm
+}
+
 func main() {
 	os.MkdirAll("internal/bitbase/data", 0o755)
 	t0 := time.Now()
@@ -232,4 +427,9 @@ func main() {
 	os.WriteFile("internal/bitbase/data/krk.bin",
 		(&bitbase.Table{Kind: bitbase.KindKRK, Dtm: krk}).Save(), 0o644)
 	fmt.Printf("KRK: %v\n", time.Since(t1))
+	t2 := time.Now()
+	kpk := genKPK(kqk, krk)
+	os.WriteFile("internal/bitbase/data/kpk.bin",
+		(&bitbase.Table{Kind: bitbase.KindKPK, Dtm: kpk}).Save(), 0o644)
+	fmt.Printf("KPK: %v\n", time.Since(t2))
 }

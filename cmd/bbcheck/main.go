@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	files := []string{"internal/bitbase/data/kqk.bin", "internal/bitbase/data/krk.bin"}
+	files := []string{"internal/bitbase/data/kqk.bin", "internal/bitbase/data/krk.bin", "internal/bitbase/data/kpk.bin"}
 	var tables []*bitbase.Table
 	for _, f := range files {
 		data, err := os.ReadFile(f)
