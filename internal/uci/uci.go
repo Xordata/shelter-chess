@@ -38,7 +38,11 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 		}
 		switch fields[0] {
 		case "uci":
-			w("id name Shelter Chess 0.1.0")
+			name := "Shelter Chess 0.1.0"
+			if opts.Name != "" {
+				name = opts.Name
+			}
+			w("id name " + name)
 			w("id author Xordata")
 			w(fmt.Sprintf("option name Level type spin default %d min 1 max 5", opts.Level))
 			w(fmt.Sprintf("option name Simulations type spin default %d min 0 max 10000", opts.Simulations))

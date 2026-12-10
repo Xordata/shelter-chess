@@ -23,6 +23,9 @@ type Options struct {
 	Locked map[string]bool
 	// Net — путь загруженной сети ("" = Material-заглушка). Только для info string.
 	Net string
+	// Name — строка "id name" в UCI-рукопожатии (GUI покажет её в PGN).
+	// Пусто = "Shelter Chess 0.1.0".
+	Name string
 }
 
 // Engine — контракт: принять позицию (FEN) и вернуть ход в UCI-нотации (e2e4).
