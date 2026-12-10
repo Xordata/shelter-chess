@@ -5,7 +5,7 @@
 //
 // Сборка (сеть копируется в пакет, она в .gitignore):
 //
-//	cp dist/teacher10.sch1 cmd/shelterchess-bot/
+//	cp dist/<боевая>.sch1 cmd/shelterchess-bot/net.sch1
 //	go build -trimpath -ldflags "-s -w" -o dist/shelterchess-bot.exe ./cmd/shelterchess-bot
 package main
 
@@ -23,10 +23,10 @@ import (
 	"github.com/Xordata/shelter-chess/internal/uci"
 )
 
-//go:embed teacher10.sch1
+//go:embed net.sch1
 var netData []byte
 
-const embeddedNet = "embedded:teacher10.sch1"
+const embeddedNet = "embedded:net.sch1"
 
 func main() {
 	// Флаги — аварийный люк: явный флаг перебивает ini.
