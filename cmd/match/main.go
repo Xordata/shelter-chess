@@ -20,10 +20,12 @@ import (
 )
 
 type side struct {
-	name string
-	ev   mcts.Evaluator
-	sims int
-	temp float64
+	name    string
+	ev      mcts.Evaluator
+	sims    int
+	temp    float64
+	threads int
+	ms      int // мягкий бюджет мс на ход (многопоточно); 0 = только sims
 }
 
 func loadSide(name string, sims int, temp float64) side {
@@ -46,18 +48,22 @@ func loadSide(name string, sims int, temp float64) side {
 
 func main() {
 	var (
-		aName   = flag.String("a", "material", "сторона A: material|файл.sch1")
-		bName   = flag.String("b", "material", "сторона B: material|файл.sch1")
-		games   = flag.Int("games", 10, "число партий")
-		simsA   = flag.Int("simsA", 64, "симуляций A")
-		simsB   = flag.Int("simsB", 64, "симуляций B")
-		tempA   = flag.Float64("tempA", 0.1, "температура A")
-		tempB   = flag.Float64("tempB", 0.1, "температура B")
-		maxPly  = flag.Int("maxplies", 400, "лимит полуходов")
-		seed    = flag.Int64("seed", time.Now().UnixNano(), "сид RNG")
-		verbose = flag.Bool("v", false, "печать каждой партии")
-		pgnFile = flag.String("pgn", "", "файл для записи партий (UCI-ходы, одна партия на строку)")
-		fenList = flag.String("fenlist", "", "файл со стартовыми FEN (по строке на партию, цикл)")
+		aName    = flag.String("a", "material", "сторона A: material|файл.sch1")
+		bName    = flag.String("b", "material", "сторона B: material|файл.sch1")
+		games    = flag.Int("games", 10, "число партий")
+		simsA    = flag.Int("simsA", 64, "симуляций A")
+		simsB    = flag.Int("simsB", 64, "симуляций B")
+		tempA    = flag.Float64("tempA", 0.1, "температура A")
+		tempB    = flag.Float64("tempB", 0.1, "температура B")
+		maxPly   = flag.Int("maxplies", 400, "лимит полуходов")
+		seed     = flag.Int64("seed", time.Now().UnixNano(), "сид RNG")
+		verbose  = flag.Bool("v", false, "печать каждой партии")
+		pgnFile  = flag.String("pgn", "", "файл для записи партий (UCI-ходы, одна партия на строку)")
+		fenList  = flag.String("fenlist", "", "файл со стартовыми FEN (по строке на партию, цикл)")
+		threadsA = flag.Int("threadsA", 1, "воркеров MCTS стороны A")
+		threadsB = flag.Int("threadsB", 1, "воркеров MCTS стороны B")
+		msA      = flag.Int("msA", 0, "мягкий бюджет мс на ход A (0 = только sims)")
+		msB      = flag.Int("msB", 0, "мягкий бюджет мс на ход B (0 = только sims)")
 	)
 	flag.Parse()
 	var pgnOut *os.File
@@ -72,6 +78,8 @@ func main() {
 	}
 	A := loadSide(*aName, *simsA, *tempA)
 	B := loadSide(*bName, *simsB, *tempB)
+	A.threads, A.ms = *threadsA, *msA
+	B.threads, B.ms = *threadsB, *msB
 	var fens []string
 	if *fenList != "" {
 		data, ferr := os.ReadFile(*fenList)
@@ -133,7 +141,7 @@ func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, startFen stri
 		if white != aWhite {
 			cur = B
 		}
-		s := &mcts.Search{Eval: cur.ev, C: 1.25}
+		s := &mcts.Search{Eval: cur.ev, C: 1.25, Threads: cur.threads, MaxMs: cur.ms}
 		if _, isNet := cur.ev.(mcts.NetEvaluator); isNet {
 			s.Tables = bitbase.Builtin()
 		}

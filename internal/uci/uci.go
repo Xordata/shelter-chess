@@ -56,6 +56,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 			w(fmt.Sprintf("option name Simulations type spin default %d min 0 max 10000", opts.Simulations))
 			w(fmt.Sprintf("option name MoveTimeMs type spin default %d min 10 max 60000", opts.TimeMs))
 			w(fmt.Sprintf("option name Tactics type check default %v", opts.Tactics))
+			w("option name Threads type spin default 1 min 1 max 64")
 			w("uciok")
 		case "isready":
 			w("readyok")
@@ -183,5 +184,7 @@ func applyOption(opts *engine.Options, fields []string) {
 		opts.Simulations = v
 	case "movetimems":
 		opts.TimeMs = v
+	case "threads":
+		opts.Threads = v
 	}
 }

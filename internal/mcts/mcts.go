@@ -33,6 +33,7 @@ type node struct {
 	children []*node
 	terminal bool
 	termVal  float64
+	inflight int // многопоточный virtual loss (только под залом)
 }
 
 // Search — параметры PUCT-поиска.
@@ -42,6 +43,8 @@ type Search struct {
 	Tables  []*bitbase.Table // если непусто — табличные позиции играются точно
 	Repeats map[string]int   // позиции партии; воссоздание штрафуются (0 = выкл.)
 	Tactics bool             // корневой фильтр зевков (для игры с человеком)
+	Threads int              // >1 — root-параллельный поиск (threaded.go)
+	MaxMs   int              // мягкий бюджет времени (мс) в многопоточном режиме; 0 = без лимита
 }
 
 // tacticalFilter — две поправки к весам детей root'а:
@@ -179,10 +182,14 @@ func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand)
 		}
 	}
 	root := &node{}
-	for i := 0; i < sims; i++ {
-		v := s.search(b, root)
-		root.visits++
-		root.valueSum += v
+	if s.Threads > 1 {
+		root = s.buildThreaded(b, sims, s.MaxMs)
+	} else {
+		for i := 0; i < sims; i++ {
+			v := s.search(b, root)
+			root.visits++
+			root.valueSum += v
+		}
 	}
 	if len(root.children) == 0 {
 		return board.Move{}, nil, 0, ErrNoMoves
@@ -275,7 +282,7 @@ func (e Engine) Move(fen string, opts engine.Options) (string, error) {
 	if opts.Simulations > 0 {
 		sims = opts.Simulations
 	}
-	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats, Tactics: opts.Tactics}
+	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats, Tactics: opts.Tactics, Threads: opts.Threads}
 	mv, err := s.Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
 	if err != nil {
 		return "", err

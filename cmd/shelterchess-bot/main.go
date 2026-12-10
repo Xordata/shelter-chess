@@ -99,10 +99,11 @@ func main() {
 	eng := mcts.Engine{Eval: mcts.NetEvaluator{Net: net}}
 	opts := engine.Options{
 		Level: levelV, Simulations: simsV, TimeMs: movetimeV, Tactics: tacticsV,
-		Locked: map[string]bool{"simulations": true},
-		Net:    netLabel,
-		Name:   nameV,
-		Cfg:    cfgTag,
+		Threads: iniInt(cfg, "threads", 1, &warns),
+		Locked:  map[string]bool{"simulations": true},
+		Net:     netLabel,
+		Name:    nameV,
+		Cfg:     cfgTag,
 	}
 	if err := uci.Run(os.Stdin, os.Stdout, eng, opts); err != nil {
 		os.Exit(1)

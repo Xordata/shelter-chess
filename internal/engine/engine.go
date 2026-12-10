@@ -19,6 +19,8 @@ type Options struct {
 	Repeats map[string]int
 	// Tactics — корневой фильтр зевков (не вешать фигуры, брать бесплатные).
 	Tactics bool
+	// Threads — воркеров root-параллельного MCTS. 0/1 = последовательный поиск.
+	Threads int
 	// Locked — ключи UCI-опций, заданные командной строкой: setoption их не меняет.
 	Locked map[string]bool
 	// Net — путь загруженной сети ("" = Material-заглушка). Только для info string.

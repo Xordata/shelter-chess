@@ -23,6 +23,7 @@ func main() {
 	sims := flag.Int("sims", 0, "симуляций на ход (0 = по уровню; >0 перебивает уровень)")
 	movetime := flag.Int("movetime", 500, "миллисекунд на ход (справочно)")
 	tactics := flag.Bool("tactics", true, "фильтр зевков: не вешать фигуры, брать бесплатные")
+	threads := flag.Int("threads", 1, "воркеров MCTS (1 = последовательный поиск)")
 	flag.Parse()
 	var ev mcts.Evaluator = mcts.Material{}
 	if *netPath != "" {
@@ -39,7 +40,8 @@ func main() {
 	eng := mcts.Engine{Eval: ev}
 	opts := engine.Options{
 		Level: *level, Simulations: *sims, TimeMs: *movetime, Tactics: *tactics,
-		Locked: map[string]bool{}, Net: *netPath,
+		Threads: *threads,
+		Locked:  map[string]bool{}, Net: *netPath,
 	}
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -51,6 +53,8 @@ func main() {
 			opts.Locked["movetimems"] = true
 		case "tactics":
 			opts.Locked["tactics"] = true
+		case "threads":
+			opts.Locked["threads"] = true
 		}
 	})
 	if err := uci.Run(os.Stdin, os.Stdout, eng, opts); err != nil {
