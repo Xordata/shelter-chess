@@ -16,6 +16,14 @@ import (
 	"github.com/Xordata/shelter-chess/internal/engine"
 )
 
+// orDefault — s, если непустая, иначе def.
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
 // Run читает UCI-команды из in и пишет ответы в out до quit или EOF.
 // defaults (необязательный) — стартовые опции вместо Level 3 / Tactics on.
 func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Options) error {
@@ -77,8 +85,8 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 				keys = append(keys, k)
 			}
 			sort.Strings(keys)
-			w(fmt.Sprintf("info string net=%s level=%d sims=%d movetime=%d tactics=%v cli=[%s] go=[%s]",
-				filepath.Base(netName), o.Level, o.Simulations, o.TimeMs, o.Tactics,
+			w(fmt.Sprintf("info string %s net=%s level=%d sims=%d movetime=%d tactics=%v cli=[%s] go=[%s]",
+				orDefault(o.Cfg, "cli"), filepath.Base(netName), o.Level, o.Simulations, o.TimeMs, o.Tactics,
 				strings.Join(keys, ","), strings.Join(fields[1:], " ")))
 			mv, err := eng.Move(cur.FEN(), o)
 			if err != nil {

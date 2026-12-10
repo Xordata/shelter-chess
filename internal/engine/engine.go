@@ -26,6 +26,8 @@ type Options struct {
 	// Name — строка "id name" в UCI-рукопожатии (GUI покажет её в PGN).
 	// Пусто = "Shelter Chess 0.1.0".
 	Name string
+	// Cfg — тег источника настроек для info string (например "ini:shelterchess-bot.ini").
+	Cfg string
 }
 
 // Engine — контракт: принять позицию (FEN) и вернуть ход в UCI-нотации (e2e4).
