@@ -34,7 +34,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 		bw.Flush()
 	}
 	cur, _ := board.ParseFEN(board.StartFEN)
-	opts := engine.Options{Level: 3, TimeMs: 500, Tactics: true}
+	opts := engine.Options{Level: 3, TimeMs: 500, Tactics: true, Reuse: true}
 	if len(defaults) > 0 {
 		opts = defaults[0]
 	}
@@ -57,6 +57,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 			w(fmt.Sprintf("option name MoveTimeMs type spin default %d min 10 max 60000", opts.TimeMs))
 			w(fmt.Sprintf("option name Tactics type check default %v", opts.Tactics))
 			w("option name Threads type spin default 1 min 1 max 64")
+			w(fmt.Sprintf("option name Reuse type check default %v", opts.Reuse))
 			w("uciok")
 		case "isready":
 			w("readyok")
@@ -86,8 +87,8 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 				keys = append(keys, k)
 			}
 			sort.Strings(keys)
-			w(fmt.Sprintf("info string %s net=%s level=%d sims=%d movetime=%d tactics=%v cli=[%s] go=[%s]",
-				orDefault(o.Cfg, "cli"), filepath.Base(netName), o.Level, o.Simulations, o.TimeMs, o.Tactics,
+			w(fmt.Sprintf("info string %s net=%s level=%d sims=%d movetime=%d tactics=%v reuse=%v cli=[%s] go=[%s]",
+				orDefault(o.Cfg, "cli"), filepath.Base(netName), o.Level, o.Simulations, o.TimeMs, o.Tactics, o.Reuse,
 				strings.Join(keys, ","), strings.Join(fields[1:], " ")))
 			mv, err := eng.Move(cur.FEN(), o)
 			if err != nil {
@@ -169,8 +170,13 @@ func applyOption(opts *engine.Options, fields []string) {
 	if opts.Locked[key] {
 		return
 	}
-	if key == "tactics" {
-		opts.Tactics = raw == "1" || strings.EqualFold(raw, "true")
+	if key == "tactics" || key == "reuse" {
+		v := raw == "1" || strings.EqualFold(raw, "true")
+		if key == "tactics" {
+			opts.Tactics = v
+		} else {
+			opts.Reuse = v
+		}
 		return
 	}
 	v, err := strconv.Atoi(raw)

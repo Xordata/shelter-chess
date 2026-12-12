@@ -26,6 +26,7 @@ type side struct {
 	temp    float64
 	threads int
 	ms      int // мягкий бюджет мс на ход (многопоточно); 0 = только sims
+	reuse   bool
 }
 
 func loadSide(name string, sims int, temp float64) side {
@@ -64,6 +65,8 @@ func main() {
 		threadsB = flag.Int("threadsB", 1, "воркеров MCTS стороны B")
 		msA      = flag.Int("msA", 0, "мягкий бюджет мс на ход A (0 = только sims)")
 		msB      = flag.Int("msB", 0, "мягкий бюджет мс на ход B (0 = только sims)")
+		reuseA   = flag.Bool("reuseA", false, "A наследует дерево прошлого хода (root tree reuse)")
+		reuseB   = flag.Bool("reuseB", false, "B наследует дерево прошлого хода")
 	)
 	flag.Parse()
 	var pgnOut *os.File
@@ -78,8 +81,8 @@ func main() {
 	}
 	A := loadSide(*aName, *simsA, *tempA)
 	B := loadSide(*bName, *simsB, *tempB)
-	A.threads, A.ms = *threadsA, *msA
-	B.threads, B.ms = *threadsB, *msB
+	A.threads, A.ms, A.reuse = *threadsA, *msA, *reuseA
+	B.threads, B.ms, B.reuse = *threadsB, *msB, *reuseB
 	var fens []string
 	if *fenList != "" {
 		data, ferr := os.ReadFile(*fenList)
@@ -135,17 +138,28 @@ func sideName(s *side, white bool) string {
 // playMatch: +1 победа A, 0 ничья, -1 победа B.
 func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, startFen string, moves *[]string) int {
 	b, _ := board.ParseFEN(startFen)
+	var prevA, prevB *mcts.TreeState
 	for ply := 0; ply < maxPly; ply++ {
 		white := b.Turn == board.White
 		cur := A
+		prev := prevA
 		if white != aWhite {
 			cur = B
+			prev = prevB
+		}
+		if !cur.reuse {
+			prev = nil
 		}
 		s := &mcts.Search{Eval: cur.ev, C: 1.25, Threads: cur.threads, MaxMs: cur.ms}
 		if _, isNet := cur.ev.(mcts.NetEvaluator); isNet {
 			s.Tables = bitbase.Builtin()
 		}
-		mv, err := s.Run(b, cur.sims, cur.temp, rng)
+		mv, _, _, st, err := s.RunFullReuse(b, cur.sims, cur.temp, rng, prev)
+		if white == aWhite {
+			prevA = st
+		} else {
+			prevB = st
+		}
 		if err != nil {
 			// мат/пат: ходящий проиграл (мат) или ничья (пат)
 			if b.Status() == board.StatusCheckmate {

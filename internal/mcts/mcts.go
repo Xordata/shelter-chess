@@ -176,23 +176,44 @@ func (s *Search) Run(b *board.Board, sims int, temp float64, rng *rand.Rand) (bo
 // RunFull — Run + корневые статистики для самоигры: распределение визитов
 // (policy-цель, порядок = LegalMoves) и root value со стороны ходящего.
 func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand) (board.Move, []float64, float64, error) {
+	mv, pol, v, _, err := s.run(b, sims, temp, rng, nil)
+	return mv, pol, v, err
+}
+
+// run — ядро поиска. prev != nil и удавшийся descend => sims добираются
+// к прогретому поддереву; иначе холодный старт. Возвращает TreeState для
+// следующего хода (nil для табличных позиций и ошибок).
+func (s *Search) run(b *board.Board, sims int, temp float64, rng *rand.Rand, prev *TreeState) (board.Move, []float64, float64, *TreeState, error) {
 	if len(s.Tables) > 0 {
 		if mv, pol, v, ok := s.tableMove(b); ok {
-			return mv, pol, v, nil
+			return mv, pol, v, nil, nil
 		}
 	}
-	root := &node{}
-	if s.Threads > 1 {
-		root = s.buildThreaded(b, sims, s.MaxMs)
-	} else {
-		for i := 0; i < sims; i++ {
-			v := s.search(b, root)
-			root.visits++
-			root.valueSum += v
+	root := prev.descend(b)
+	if root == nil {
+		if s.Threads > 1 {
+			root = s.buildThreaded(b, sims, s.MaxMs)
+		} else {
+			root = &node{}
+			for i := 0; i < sims; i++ {
+				v := s.search(b, root)
+				root.visits++
+				root.valueSum += v
+			}
+		}
+	} else if sims > 0 {
+		if s.Threads > 1 {
+			s.runWorkers(b, root, sims, s.MaxMs)
+		} else {
+			for i := 0; i < sims; i++ {
+				v := s.search(b, root)
+				root.visits++
+				root.valueSum += v
+			}
 		}
 	}
 	if len(root.children) == 0 {
-		return board.Move{}, nil, 0, ErrNoMoves
+		return board.Move{}, nil, 0, nil, ErrNoMoves
 	}
 	pol := make([]float64, len(root.children))
 	for i, c := range root.children {
@@ -202,7 +223,8 @@ func (s *Search) RunFull(b *board.Board, sims int, temp float64, rng *rand.Rand)
 	if s.Tactics {
 		w = s.tacticalFilter(b, root, w)
 	}
-	return pick(root, temp, rng, w), pol, root.valueSum / float64(root.visits), nil
+	mv := pick(root, temp, rng, w)
+	return mv, pol, root.valueSum / float64(root.visits), &TreeState{rootFEN: b.FEN(), root: root, played: mv}, nil
 }
 
 // rootWeights — эффективные веса детей root'а: visits с анти-повторным
@@ -268,12 +290,15 @@ func LevelParams(level int) (sims int, temp float64) {
 }
 
 // Engine — реализация engine.Engine поверх PUCT-поиска.
+// Переиспользование дерева между Move() включается opts.Reuse;
+// кэш живёт в самом движке (указатель-получатель).
 type Engine struct {
-	Eval Evaluator
+	Eval  Evaluator
+	cache *TreeState
 }
 
 // Move — поиск хода: Simulations>0 перебивает уровень; температура — от уровня.
-func (e Engine) Move(fen string, opts engine.Options) (string, error) {
+func (e *Engine) Move(fen string, opts engine.Options) (string, error) {
 	b, err := board.ParseFEN(fen)
 	if err != nil {
 		return "", err
@@ -282,11 +307,17 @@ func (e Engine) Move(fen string, opts engine.Options) (string, error) {
 	if opts.Simulations > 0 {
 		sims = opts.Simulations
 	}
+	var prev *TreeState
+	if opts.Reuse {
+		prev = e.cache
+	}
 	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats, Tactics: opts.Tactics, Threads: opts.Threads}
-	mv, err := s.Run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())))
+	mv, _, _, st, err := s.run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())), prev)
 	if err != nil {
+		e.cache = nil
 		return "", err
 	}
+	e.cache = st
 	return mv.UCI(), nil
 }
 

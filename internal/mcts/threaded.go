@@ -38,6 +38,12 @@ func (s *Search) buildThreaded(b *board.Board, sims, ms int) *node {
 	if sims < 1 || len(root.children) == 0 {
 		return root
 	}
+	s.runWorkers(b, root, sims, ms)
+	return root
+}
+
+// runWorkers — пул воркеров поверх готового корня (холодного или прогретого).
+func (s *Search) runWorkers(b *board.Board, root *node, sims, ms int) {
 	w := s.Threads
 	if w < 1 {
 		w = 1
@@ -70,7 +76,6 @@ func (s *Search) buildThreaded(b *board.Board, sims, ms int) *node {
 		}(n)
 	}
 	wg.Wait()
-	return root
 }
 
 // oneSim — одна многопоточная симуляция. Возвращает false, если за разумное

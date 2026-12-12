@@ -21,6 +21,8 @@ type Options struct {
 	Tactics bool
 	// Threads — воркеров root-параллельного MCTS. 0/1 = последовательный поиск.
 	Threads int
+	// Reuse — наследовать прогретое дерево прошлого хода (root tree reuse).
+	Reuse bool
 	// Locked — ключи UCI-опций, заданные командной строкой: setoption их не меняет.
 	Locked map[string]bool
 	// Net — путь загруженной сети ("" = Material-заглушка). Только для info string.
