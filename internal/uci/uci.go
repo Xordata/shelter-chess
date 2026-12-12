@@ -7,10 +7,12 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Xordata/shelter-chess/internal/board"
 	"github.com/Xordata/shelter-chess/internal/engine"
@@ -90,10 +92,38 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 			w(fmt.Sprintf("info string %s net=%s level=%d sims=%d movetime=%d tactics=%v reuse=%v cli=[%s] go=[%s]",
 				orDefault(o.Cfg, "cli"), filepath.Base(netName), o.Level, o.Simulations, o.TimeMs, o.Tactics, o.Reuse,
 				strings.Join(keys, ","), strings.Join(fields[1:], " ")))
-			mv, err := eng.Move(cur.FEN(), o)
+			start := time.Now()
+			var st engine.Stat
+			var mv string
+			var err error
+			if sr, ok := eng.(engine.StatReporter); ok {
+				mv, st, err = sr.MoveWithStat(cur.FEN(), o)
+			} else {
+				mv, err = eng.Move(cur.FEN(), o)
+			}
 			if err != nil {
 				w("info string " + err.Error())
 				mv = "(none)"
+			} else {
+				// стандартная строка для GUI (график оценки, узлы, PV):
+				// value сети — шкала tanh(cp/300), обратное преобразование в cp.
+				ms := time.Since(start).Milliseconds()
+				if ms < 1 {
+					ms = 1
+				}
+				v := st.Value
+				if v > 0.999 {
+					v = 0.999
+				}
+				if v < -0.999 {
+					v = -0.999
+				}
+				score := fmt.Sprintf("cp %d", int(math.Atanh(v)*300))
+				if st.Mate {
+					score = "mate 1"
+				}
+				w(fmt.Sprintf("info depth 1 score %s nodes %d nps %d time %d pv %s",
+					score, st.Nodes, int64(st.Nodes)*1000/ms, ms, mv))
 			}
 			w("bestmove " + mv)
 		case "quit":

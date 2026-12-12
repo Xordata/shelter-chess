@@ -39,6 +39,18 @@ type Engine interface {
 	Move(fen string, opts Options) (string, error)
 }
 
+// Stat — сводка поиска для стандартных UCI-строк info (график оценки в GUI).
+type Stat struct {
+	Value float64 // оценка корня со стороны хода (шкала сети: [-1..1])
+	Nodes int     // симуляций в корне
+	Mate  bool    // выбранный ход даёт мат в 1
+}
+
+// StatReporter — необязательный контракт: ход + статистика (реализует mcts.Engine).
+type StatReporter interface {
+	MoveWithStat(fen string, opts Options) (string, Stat, error)
+}
+
 // ErrNotImplemented — движок-заглушка ещё не умеет ходить.
 var ErrNotImplemented = errors.New("shelter-chess: move generator not implemented yet")
 

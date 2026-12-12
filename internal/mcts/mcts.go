@@ -299,9 +299,15 @@ type Engine struct {
 
 // Move — поиск хода: Simulations>0 перебивает уровень; температура — от уровня.
 func (e *Engine) Move(fen string, opts engine.Options) (string, error) {
+	mv, _, err := e.MoveWithStat(fen, opts)
+	return mv, err
+}
+
+// MoveWithStat — тот же Move, но со сводкой поиска (для UCI-строк info).
+func (e *Engine) MoveWithStat(fen string, opts engine.Options) (string, engine.Stat, error) {
 	b, err := board.ParseFEN(fen)
 	if err != nil {
-		return "", err
+		return "", engine.Stat{}, err
 	}
 	sims, temp := LevelParams(opts.Level)
 	if opts.Simulations > 0 {
@@ -312,13 +318,19 @@ func (e *Engine) Move(fen string, opts engine.Options) (string, error) {
 		prev = e.cache
 	}
 	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats, Tactics: opts.Tactics, Threads: opts.Threads}
-	mv, _, _, st, err := s.run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())), prev)
+	mv, _, val, st, err := s.run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())), prev)
 	if err != nil {
 		e.cache = nil
-		return "", err
+		return "", engine.Stat{}, err
 	}
 	e.cache = st
-	return mv.UCI(), nil
+	stat := engine.Stat{Value: val, Nodes: st.root.visits}
+	for _, c := range st.root.children {
+		if c.move == mv && c.terminal && c.termVal < 0 {
+			stat.Mate = true
+		}
+	}
+	return mv.UCI(), stat, nil
 }
 
 // Material — эвристика-заглушка до появления сети: policy с приоритетом
