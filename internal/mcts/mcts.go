@@ -318,7 +318,8 @@ func (e *Engine) MoveWithStat(fen string, opts engine.Options) (string, engine.S
 		prev = e.cache
 	}
 	s := &Search{Eval: e.Eval, C: 1.25, Tables: bitbase.Builtin(), Repeats: opts.Repeats, Tactics: opts.Tactics, Threads: opts.Threads}
-	mv, _, val, st, err := s.run(b, sims, temp, rand.New(rand.NewSource(time.Now().UnixNano())), prev)
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	mv, _, val, st, err := s.run(b, sims, temp, rng, prev)
 	if err != nil {
 		e.cache = nil
 		return "", engine.Stat{}, err
@@ -326,6 +327,18 @@ func (e *Engine) MoveWithStat(fen string, opts engine.Options) (string, engine.S
 	e.cache = st
 	if st == nil { // попадание в табличную базу: дерева нет, ход уже оптимален
 		return mv.UCI(), engine.Stat{Value: val}, nil
+	}
+	// Адаптивный бюджет: если выбор MCTS ведёт в матовую сеть (M1/M2) или
+	// у соперника есть шаховый ответ — удваиваем sims (добор к тёплому
+	// дереву) и пересобираем выбор. В тихих позициях не платим ничего.
+	if !opts.NoBoost {
+		threat, _ := MateThreat(b, mv, false)
+		if threat || OppHasCheckAfter(b, mv) {
+			if mv2, val2, st2, err2 := s.RunMore(b, st, sims, temp, rng); err2 == nil {
+				mv, val, st = mv2, val2, st2
+				e.cache = st2
+			}
+		}
 	}
 	stat := engine.Stat{Value: val, Nodes: st.root.visits}
 	for _, c := range st.root.children {

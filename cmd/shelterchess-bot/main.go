@@ -37,6 +37,7 @@ func main() {
 	movetime := fs.Int("movetime", 0, "мс на ход, справочно (перебивает ini)")
 	reuse := fs.Bool("reuse", true, "наследовать дерево поиска прошлого хода (перебивает ini)")
 	solver := fs.Bool("solver", true, "решатель мата в корне (перебивает ini)")
+	boost := fs.Bool("boost", true, "адаптивный бюджет ×2 sims под угрозой (перебивает ini)")
 	fs.Parse(os.Args[1:])
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -77,6 +78,10 @@ func main() {
 	if set["solver"] {
 		solverV = *solver
 	}
+	boostV := iniBool(cfg, "boost", true, &warns)
+	if set["boost"] {
+		boostV = *boost
+	}
 	netV := iniStr(cfg, "net", "embedded", &warns)
 	nameV := iniStr(cfg, "name", "", &warns)
 
@@ -111,6 +116,7 @@ func main() {
 		Level: levelV, Simulations: simsV, TimeMs: movetimeV, Tactics: tacticsV,
 		Reuse:    reuseV,
 		NoSolver: !solverV,
+		NoBoost:  !boostV,
 		Threads:  iniInt(cfg, "threads", 1, &warns),
 		Locked:   map[string]bool{"simulations": true},
 		Net:      netLabel,

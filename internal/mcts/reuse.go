@@ -66,3 +66,30 @@ func (t *TreeState) descend(b *board.Board) *node {
 func (s *Search) RunFullReuse(b *board.Board, sims int, temp float64, rng *rand.Rand, prev *TreeState) (board.Move, []float64, float64, *TreeState, error) {
 	return s.run(b, sims, temp, rng, prev)
 }
+
+// RunMore — добор sims к дереву ТОЙ ЖЕ позиции (адаптивный бюджет под
+// матовой угрозой): дерево тёплое, выбор пересобирается с удвоенным бюджетом.
+func (s *Search) RunMore(b *board.Board, st *TreeState, sims int, temp float64, rng *rand.Rand) (board.Move, float64, *TreeState, error) {
+	if st == nil || st.root == nil {
+		return board.Move{}, 0, nil, ErrNoMoves
+	}
+	root := st.root
+	if s.Threads > 1 {
+		s.runWorkers(b, root, sims, s.MaxMs)
+	} else {
+		for i := 0; i < sims; i++ {
+			v := s.search(b, root)
+			root.visits++
+			root.valueSum += v
+		}
+	}
+	if len(root.children) == 0 {
+		return board.Move{}, 0, nil, ErrNoMoves
+	}
+	w := s.rootWeights(b, root)
+	if s.Tactics {
+		w = s.tacticalFilter(b, root, w)
+	}
+	mv := pick(root, temp, rng, w)
+	return mv, root.valueSum / float64(root.visits), &TreeState{rootFEN: b.FEN(), root: root, played: mv}, nil
+}

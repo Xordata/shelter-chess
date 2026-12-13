@@ -41,6 +41,52 @@ func AllowsMateIn2(b *board.Board, m board.Move) bool {
 	return found
 }
 
+// OppHasCheckAfter — после хода m у соперника есть ход, объявляющий шах.
+// Дешёвый гейт для дорогой M3-защиты: форсированный мат (наши кандидаты —
+// шахи/взятия) без шаховых ответов у матующего возможен, но редок.
+func OppHasCheckAfter(b *board.Board, m board.Move) bool {
+	b.Make(m)
+	mover := b.Turn ^ 1
+	found := false
+	for _, r := range b.LegalMoves() {
+		b.Make(r)
+		if b.InCheck(mover) {
+			found = true
+		}
+		b.Unmake()
+		if found {
+			break
+		}
+	}
+	b.Unmake()
+	return found
+}
+
+// AllowsMateIn3 — после хода m соперник форсированно матует за ≤3 своих
+// хода (шахи/взятия первыми). Дорого (~миллионы ходо-деланий) — звать
+// только под гейтом OppHasCheckAfter.
+func AllowsMateIn3(b *board.Board, m board.Move) bool {
+	b.Make(m)
+	_, found := mateIn(b, 3, false)
+	b.Unmake()
+	return found
+}
+
+// MateThreat — компактный вопрос: грозит ли ход m форсированным матом
+// в 1/2 (дёшево) или, под гейтом шаховых ответов, в 3 (дорого).
+// Возвращает (есть угроза, сработал ли M3-слой).
+func MateThreat(b *board.Board, m board.Move, deep bool) (bool, bool) {
+	if AllowsMateIn1(b, m) || AllowsMateIn2(b, m) {
+		return true, false
+	}
+	if deep && OppHasCheckAfter(b, m) {
+		if AllowsMateIn3(b, m) {
+			return true, true
+		}
+	}
+	return false, false
+}
+
 // mateCandidates — все ходы (all=true) либо только шахи/взятия.
 func mateCandidates(b *board.Board, all bool) []board.Move {
 	ms := b.LegalMoves()
@@ -137,32 +183,44 @@ func ApplyMateSolver(b *board.Board, mv board.Move, st *TreeState, maxMoves int)
 		}
 	}
 	// Защита: не пускать ход, после которого соперник форсированно матует
-	// в 1 или в 2 (включая «тихие» матовые сети). Перебор альтернатив в
-	// порядке убывания визитов: сначала совсем безопасная, откат — «не мат в 1».
-	if AllowsMateIn1(b, mv) || AllowsMateIn2(b, mv) {
-		if st != nil {
-			kids := make([]*node, 0, len(st.root.children))
-			for _, c := range st.root.children {
-				if c.move != mv {
-					kids = append(kids, c)
-				}
+	// в 1/2/3 (M3 — под гейтом шаховых ответов). Альтернативы проверяются
+	// на ПОЛНУю глубину (иначе «улучшение» M1-зевака может оказаться ходом
+	// под форсированный M3 — дыра, найденная на живой позиции 19.Rxh6):
+	// первый полностью безопасный по визитам; нет — первый без M1/M2;
+	// нет — первый без M1.
+	threat, _ := MateThreat(b, mv, maxMoves >= 3)
+	if threat && st != nil {
+		kids := make([]*node, 0, len(st.root.children))
+		for _, c := range st.root.children {
+			if c.move != mv {
+				kids = append(kids, c)
 			}
-			sort.Slice(kids, func(i, j int) bool { return kids[i].visits > kids[j].visits })
-			var fallback *node
-			for _, c := range kids {
-				if AllowsMateIn1(b, c.move) {
-					continue
-				}
-				if !AllowsMateIn2(b, c.move) {
-					return c.move, 0
-				}
-				if fallback == nil {
-					fallback = c
-				}
+		}
+		sort.Slice(kids, func(i, j int) bool { return kids[i].visits > kids[j].visits })
+		deep := maxMoves >= 3
+		var m1safe, m2safe *node
+		for _, c := range kids {
+			if AllowsMateIn1(b, c.move) {
+				continue
 			}
-			if fallback != nil {
-				return fallback.move, 0
+			if m1safe == nil {
+				m1safe = c
 			}
+			if AllowsMateIn2(b, c.move) {
+				continue
+			}
+			if m2safe == nil {
+				m2safe = c
+			}
+			if !deep || !OppHasCheckAfter(b, c.move) || !AllowsMateIn3(b, c.move) {
+				return c.move, 0
+			}
+		}
+		if m2safe != nil {
+			return m2safe.move, 0
+		}
+		if m1safe != nil {
+			return m1safe.move, 0
 		}
 	}
 	return mv, 0

@@ -25,6 +25,8 @@ type Options struct {
 	Reuse bool
 	// NoSolver — выключить решатель мата в корне (A/B-эксперименты).
 	NoSolver bool
+	// NoBoost — выключить адаптивный бюджет (×2 sims под матовой угрозой).
+	NoBoost bool
 	// Locked — ключи UCI-опций, заданные командной строкой: setoption их не меняет.
 	Locked map[string]bool
 	// Net — путь загруженной сети ("" = Material-заглушка). Только для info string.

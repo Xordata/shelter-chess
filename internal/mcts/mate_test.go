@@ -98,9 +98,18 @@ func TestSolverAllowsMateIn2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 19...Bd7 — M1/M2 нет, но есть M3 (Qh7+!): фильтр до M3 не доходит, оба ок.
+	// 19...Bd7 — M1/M2 нет, но есть M3 (Qh7+!): глубокий слой обязан увидеть.
 	if AllowsMateIn1(b, bd7) || AllowsMateIn2(b, bd7) {
 		t.Fatal("19...Bd7 не должен пропускать M1/M2")
+	}
+	if !OppHasCheckAfter(b, bd7) {
+		t.Fatal("после 19...Bd7 есть шах Qh7+ — гейт обязан сработать")
+	}
+	if !AllowsMateIn3(b, bd7) {
+		t.Fatal("19...Bd7 ведёт к форсированному мату в 3 (Qh7+)")
+	}
+	if AllowsMateIn3(b, kf8) {
+		t.Fatal("19...Kf8 — упорнейший ход, M3 быть не должно")
 	}
 	b2 := mustBoard(t, afterQh8)
 	ke7, err := b2.ParseMove("f8e7")
@@ -121,6 +130,36 @@ func TestSolverAllowsMateIn2(t *testing.T) {
 	}
 	if !AllowsMateIn2(b2, kf7) {
 		t.Fatal("21...Kf7 ведёт к Qf6+ Kg8 Rh8# — M2 обязан светиться")
+	}
+}
+
+// Регрессия дыры «замена на M3-опасный ход»: если выбор помечен M1/M2,
+// альтернативы всё равно обязаны проверяться на M3. Позиция afterRxh6:
+// Ng6/Nd7/Kf7/Kg7 — M1/M2-чистые, но под форсированным M3; Kf8 полностью
+// безопасен. Старый фильтр (deep только для первых 3 альтернатив) возвращал
+// Kg7 на 4-й позиции; новый обязан дойти до Kf8.
+func TestSolverReplacementFullDepth(t *testing.T) {
+	b := mustBoard(t, afterRxh6)
+	bd7, err := b.ParseMove("c8d7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(uci string, v int) *node {
+		m, err := b.ParseMove(uci)
+		if err != nil {
+			t.Fatalf("%s: %v", uci, err)
+		}
+		return &node{move: m, visits: v}
+	}
+	st := &TreeState{rootFEN: b.FEN(), root: &node{children: []*node{
+		mk("e5g6", 40), mk("e5d7", 30), mk("g8f7", 20), mk("g8g7", 15), mk("g8f8", 10),
+	}}}
+	got, mn := ApplyMateSolver(b, bd7, st, 3)
+	if mn != 0 {
+		t.Fatalf("MateN=%d, want 0 (у чёрных мата нет)", mn)
+	}
+	if got.UCI() != "g8f8" {
+		t.Fatalf("замена Bd7 = %s, want g8f8 (первые 4 альтернативы — под M3)", got.UCI())
 	}
 }
 

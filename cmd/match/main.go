@@ -28,6 +28,7 @@ type side struct {
 	ms      int // мягкий бюджет мс на ход (многопоточно); 0 = только sims
 	reuse   bool
 	solver  bool
+	boost   bool
 }
 
 func loadSide(name string, sims int, temp float64) side {
@@ -70,6 +71,8 @@ func main() {
 		reuseB   = flag.Bool("reuseB", false, "B наследует дерево прошлого хода")
 		solverA  = flag.Bool("solverA", true, "A: решатель мата в корне")
 		solverB  = flag.Bool("solverB", true, "B: решатель мата в корне")
+		boostA   = flag.Bool("boostA", true, "A: адаптивный бюджет ×2 sims под угрозой")
+		boostB   = flag.Bool("boostB", true, "B: адаптивный бюджет")
 	)
 	flag.Parse()
 	var pgnOut *os.File
@@ -87,6 +90,7 @@ func main() {
 	A.threads, A.ms, A.reuse = *threadsA, *msA, *reuseA
 	B.threads, B.ms, B.reuse = *threadsB, *msB, *reuseB
 	A.solver, B.solver = *solverA, *solverB
+	A.boost, B.boost = *boostA, *boostB
 	var fens []string
 	if *fenList != "" {
 		data, ferr := os.ReadFile(*fenList)
@@ -173,6 +177,19 @@ func playMatch(rng *rand.Rand, A, B side, aWhite bool, maxPly int, startFen stri
 				return 1
 			}
 			return 0
+		}
+		if cur.boost && st != nil {
+			threat, _ := mcts.MateThreat(b, mv, false)
+			if threat || mcts.OppHasCheckAfter(b, mv) {
+				if mv2, _, st2, err2 := s.RunMore(b, st, cur.sims, cur.temp, rng); err2 == nil {
+					mv, st = mv2, st2
+					if white == aWhite {
+						prevA = st2
+					} else {
+						prevB = st2
+					}
+				}
+			}
 		}
 		if cur.solver {
 			mv, _ = mcts.ApplyMateSolver(b, mv, st, 3)
