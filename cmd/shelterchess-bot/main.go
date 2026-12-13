@@ -36,6 +36,7 @@ func main() {
 	tactics := fs.Bool("tactics", true, "фильтр зевков (перебивает ini)")
 	movetime := fs.Int("movetime", 0, "мс на ход, справочно (перебивает ini)")
 	reuse := fs.Bool("reuse", true, "наследовать дерево поиска прошлого хода (перебивает ini)")
+	solver := fs.Bool("solver", true, "решатель мата в корне (перебивает ini)")
 	fs.Parse(os.Args[1:])
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -72,6 +73,10 @@ func main() {
 	if set["reuse"] {
 		reuseV = *reuse
 	}
+	solverV := iniBool(cfg, "solver", true, &warns)
+	if set["solver"] {
+		solverV = *solver
+	}
 	netV := iniStr(cfg, "net", "embedded", &warns)
 	nameV := iniStr(cfg, "name", "", &warns)
 
@@ -104,12 +109,13 @@ func main() {
 	eng := &mcts.Engine{Eval: mcts.NetEvaluator{Net: net}}
 	opts := engine.Options{
 		Level: levelV, Simulations: simsV, TimeMs: movetimeV, Tactics: tacticsV,
-		Reuse:   reuseV,
-		Threads: iniInt(cfg, "threads", 1, &warns),
-		Locked:  map[string]bool{"simulations": true},
-		Net:     netLabel,
-		Name:    nameV,
-		Cfg:     cfgTag,
+		Reuse:    reuseV,
+		NoSolver: !solverV,
+		Threads:  iniInt(cfg, "threads", 1, &warns),
+		Locked:   map[string]bool{"simulations": true},
+		Net:      netLabel,
+		Name:     nameV,
+		Cfg:      cfgTag,
 	}
 	if err := uci.Run(os.Stdin, os.Stdout, eng, opts); err != nil {
 		os.Exit(1)

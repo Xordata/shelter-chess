@@ -60,6 +60,7 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 			w(fmt.Sprintf("option name Tactics type check default %v", opts.Tactics))
 			w("option name Threads type spin default 1 min 1 max 64")
 			w(fmt.Sprintf("option name Reuse type check default %v", opts.Reuse))
+		w("option name Solver type check default true")
 			w("uciok")
 		case "isready":
 			w("readyok")
@@ -200,12 +201,15 @@ func applyOption(opts *engine.Options, fields []string) {
 	if opts.Locked[key] {
 		return
 	}
-	if key == "tactics" || key == "reuse" {
+	if key == "tactics" || key == "reuse" || key == "solver" {
 		v := raw == "1" || strings.EqualFold(raw, "true")
-		if key == "tactics" {
+		switch key {
+		case "tactics":
 			opts.Tactics = v
-		} else {
+		case "reuse":
 			opts.Reuse = v
+		case "solver":
+			opts.NoSolver = !v
 		}
 		return
 	}

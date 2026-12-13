@@ -86,3 +86,29 @@ func refutesAll(b *board.Board, moves int) bool {
 	}
 	return true
 }
+
+// ApplyMateSolver — пост-обработка выбора MCTS решателем мата в корне:
+//  1. точный форсированный мат за ≤maxMoves наших ходов приоритетнее;
+//  2. иначе если выбранный ход пропускает соперника заматовать в 1,
+//     берём лучшую по визитам безопасную альтернативу из children.
+//
+// Возвращает (итоговый ход, MateN). st может быть nil (табличный ход).
+func ApplyMateSolver(b *board.Board, mv board.Move, st *TreeState, maxMoves int) (board.Move, int) {
+	for d := 1; d <= maxMoves; d++ {
+		if mvM, ok := MateIn(b, d); ok {
+			return mvM, d
+		}
+	}
+	if AllowsMateIn1(b, mv) && st != nil {
+		var best *node
+		for _, c := range st.root.children {
+			if c.move != mv && !AllowsMateIn1(b, c.move) && (best == nil || c.visits > best.visits) {
+				best = c
+			}
+		}
+		if best != nil {
+			return best.move, 0
+		}
+	}
+	return mv, 0
+}

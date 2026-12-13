@@ -23,6 +23,8 @@ type Options struct {
 	Threads int
 	// Reuse — наследовать прогретое дерево прошлого хода (root tree reuse).
 	Reuse bool
+	// NoSolver — выключить решатель мата в корне (A/B-эксперименты).
+	NoSolver bool
 	// Locked — ключи UCI-опций, заданные командной строкой: setoption их не меняет.
 	Locked map[string]bool
 	// Net — путь загруженной сети ("" = Material-заглушка). Только для info string.
