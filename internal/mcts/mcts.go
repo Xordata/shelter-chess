@@ -324,6 +324,9 @@ func (e *Engine) MoveWithStat(fen string, opts engine.Options) (string, engine.S
 		return "", engine.Stat{}, err
 	}
 	e.cache = st
+	if st == nil { // попадание в табличную базу: дерева нет, ход уже оптимален
+		return mv.UCI(), engine.Stat{Value: val}, nil
+	}
 	stat := engine.Stat{Value: val, Nodes: st.root.visits}
 	for _, c := range st.root.children {
 		if c.move == mv && c.terminal && c.termVal < 0 {
