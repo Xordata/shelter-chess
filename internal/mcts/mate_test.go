@@ -77,6 +77,45 @@ func TestSolverQuietMateIn2(t *testing.T) {
 	}
 }
 
+// Позиции из живой партии владелец-vs-бот (14.12): после 19.Rxh6.
+const afterRxh6 = "r1b1r1k1/1pp5/p2qp2R/4n1p1/2P1Q3/3PP1P1/PP4BP/3R2K1 b - - 0 19"
+
+// Та же партия после 21.Qh8+: Ke7 ведёт к немедленному Qf6#!
+const afterQh8 = "r3rk1Q/1ppb4/p2qp2R/4n1p1/2P5/3PP1P1/PP4BP/3R2K1 b - - 4 21"
+
+func TestSolverAllowsMateIn2(t *testing.T) {
+	b := mustBoard(t, afterRxh6)
+	kf8, err := b.ParseMove("g8f8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !AllowsMateIn2(b, kf8) {
+		t.Fatal("19...Kf8 ведёт к Rh8+ (мат в 2) — фильтр обязан увидеть")
+	}
+	bd7, err := b.ParseMove("c8d7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if AllowsMateIn2(b, bd7) {
+		t.Fatal("19...Bd7 — единственный ход, не проигрывающий мат в 2")
+	}
+	b2 := mustBoard(t, afterQh8)
+	ke7, err := b2.ParseMove("f8e7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !AllowsMateIn1(b2, ke7) {
+		t.Fatal("21...Ke7 проигрывает Qf6# (мат в 1!) — референс партии")
+	}
+	kf7, err := b2.ParseMove("f8f7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if AllowsMateIn1(b2, kf7) || AllowsMateIn2(b2, kf7) {
+		t.Fatal("21...Kf7 — единственный ход, тянущий дольше (мат не раньше 3)")
+	}
+}
+
 func TestSolverMateInTiming(t *testing.T) {
 	// worst-case провал: тихий мат в 2 + форсированный мат в 3 из стартовой позиции
 	b := mustBoard(t, board.StartFEN)

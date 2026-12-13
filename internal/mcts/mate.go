@@ -5,7 +5,11 @@ package mcts
 // Кандидаты наших ходов: все при N=1; иначе шах или взятие (практические
 // маты почти всегда — форсированная последовательность).
 
-import "github.com/Xordata/shelter-chess/internal/board"
+import (
+	"sort"
+
+	"github.com/Xordata/shelter-chess/internal/board"
+)
 
 // MateIn1 — первый ход, дающий мат, и найден ли он.
 func MateIn1(b *board.Board) (board.Move, bool) {
@@ -24,6 +28,15 @@ func MateIn1(b *board.Board) (board.Move, bool) {
 func AllowsMateIn1(b *board.Board, m board.Move) bool {
 	b.Make(m)
 	_, found := MateIn1(b)
+	b.Unmake()
+	return found
+}
+
+// AllowsMateIn2 — даёт ли ход m форсированный мат в 2 ответом соперника
+// (любой первый ход защитника, включая «тихие» угрозы).
+func AllowsMateIn2(b *board.Board, m board.Move) bool {
+	b.Make(m)
+	_, found := MateIn2Quiet(b)
 	b.Unmake()
 	return found
 }
@@ -105,7 +118,7 @@ func refutesAll(b *board.Board, moves int, quiet bool) bool {
 //  1. точный форсированный мат за ≤maxMoves наших ходов приоритетнее:
 //     мат в 1 (все ходы) → мат в 2 с любым первым ходом (тихие угрозы)
 //     → мат в 3 форсированный (шахи/взятия);
-//  2. иначе если выбранный ход пропускает соперника заматовать в 1,
+//  2. иначе если выбранный ход пропускает соперника заматовать в 1 или в 2,
 //     берём лучшую по визитам безопасную альтернативу из children.
 //
 // Возвращает (итоговый ход, MateN). st может быть nil (табличный ход).
@@ -123,15 +136,33 @@ func ApplyMateSolver(b *board.Board, mv board.Move, st *TreeState, maxMoves int)
 			return mvM, 3
 		}
 	}
-	if AllowsMateIn1(b, mv) && st != nil {
-		var best *node
-		for _, c := range st.root.children {
-			if c.move != mv && !AllowsMateIn1(b, c.move) && (best == nil || c.visits > best.visits) {
-				best = c
+	// Защита: не пускать ход, после которого соперник форсированно матует
+	// в 1 или в 2 (включая «тихие» матовые сети). Перебор альтернатив в
+	// порядке убывания визитов: сначала совсем безопасная, откат — «не мат в 1».
+	if AllowsMateIn1(b, mv) || AllowsMateIn2(b, mv) {
+		if st != nil {
+			kids := make([]*node, 0, len(st.root.children))
+			for _, c := range st.root.children {
+				if c.move != mv {
+					kids = append(kids, c)
+				}
 			}
-		}
-		if best != nil {
-			return best.move, 0
+			sort.Slice(kids, func(i, j int) bool { return kids[i].visits > kids[j].visits })
+			var fallback *node
+			for _, c := range kids {
+				if AllowsMateIn1(b, c.move) {
+					continue
+				}
+				if !AllowsMateIn2(b, c.move) {
+					return c.move, 0
+				}
+				if fallback == nil {
+					fallback = c
+				}
+			}
+			if fallback != nil {
+				return fallback.move, 0
+			}
 		}
 	}
 	return mv, 0
