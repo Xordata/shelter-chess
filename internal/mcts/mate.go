@@ -48,19 +48,31 @@ func mateCandidates(b *board.Board, all bool) []board.Move {
 	return out
 }
 
-// MateIn — форсированный мат за moves наших ходов (1..3), и найден ли он.
+// MateIn — форсированный мат за moves наших ходов (1..3): при moves>=2
+// первые ходы только шахи/взятия, и найден ли он.
 func MateIn(b *board.Board, moves int) (board.Move, bool) {
+	return mateIn(b, moves, false)
+}
+
+// MateIn2Quiet — мат в 2 хода с ЛЮБЫМ первым ходом (ловит и «тихие»
+// угрозы: первый ход не шах/взятие, но любой ответ ведёт к мату в 1).
+// Полное переборное дерево ~35^3 ходов-деланий — доли миллисекунды.
+func MateIn2Quiet(b *board.Board) (board.Move, bool) {
+	return mateIn(b, 2, true)
+}
+
+func mateIn(b *board.Board, moves int, quiet bool) (board.Move, bool) {
 	if moves <= 0 {
 		return board.Move{}, false
 	}
-	for _, m := range mateCandidates(b, moves == 1) {
+	for _, m := range mateCandidates(b, quiet || moves == 1) {
 		b.Make(m)
 		var ok bool
 		switch b.Status() {
 		case board.StatusCheckmate:
 			ok = true
 		case board.StatusOK:
-			ok = refutesAll(b, moves-1)
+			ok = refutesAll(b, moves-1, quiet)
 		}
 		b.Unmake()
 		if ok {
@@ -70,15 +82,17 @@ func MateIn(b *board.Board, moves int) (board.Move, bool) {
 	return board.Move{}, false
 }
 
-// refutesAll — все ответы соперника ведут к our MateIn(moves).
-func refutesAll(b *board.Board, moves int) bool {
+// refutesAll — все ответы соперника ведут к our mateIn(moves). Вечные шахи
+// защитника здесь покрыты: каждый его ход (включая шаховые) обязан быть
+// опровергнут матом в остаток глубины, иначе линия не считается матом.
+func refutesAll(b *board.Board, moves int, quiet bool) bool {
 	ms := b.LegalMoves()
 	if len(ms) == 0 {
 		return false
 	}
 	for _, r := range ms {
 		b.Make(r)
-		_, found := MateIn(b, moves)
+		_, found := mateIn(b, moves, quiet)
 		b.Unmake()
 		if !found {
 			return false
@@ -88,15 +102,25 @@ func refutesAll(b *board.Board, moves int) bool {
 }
 
 // ApplyMateSolver — пост-обработка выбора MCTS решателем мата в корне:
-//  1. точный форсированный мат за ≤maxMoves наших ходов приоритетнее;
+//  1. точный форсированный мат за ≤maxMoves наших ходов приоритетнее:
+//     мат в 1 (все ходы) → мат в 2 с любым первым ходом (тихие угрозы)
+//     → мат в 3 форсированный (шахи/взятия);
 //  2. иначе если выбранный ход пропускает соперника заматовать в 1,
 //     берём лучшую по визитам безопасную альтернативу из children.
 //
 // Возвращает (итоговый ход, MateN). st может быть nil (табличный ход).
 func ApplyMateSolver(b *board.Board, mv board.Move, st *TreeState, maxMoves int) (board.Move, int) {
-	for d := 1; d <= maxMoves; d++ {
-		if mvM, ok := MateIn(b, d); ok {
-			return mvM, d
+	if mvM, ok := MateIn1(b); ok {
+		return mvM, 1
+	}
+	if maxMoves >= 2 {
+		if mvM, ok := MateIn2Quiet(b); ok {
+			return mvM, 2
+		}
+	}
+	if maxMoves >= 3 {
+		if mvM, ok := MateIn(b, 3); ok {
+			return mvM, 3
 		}
 	}
 	if AllowsMateIn1(b, mv) && st != nil {

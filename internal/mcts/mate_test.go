@@ -61,12 +61,29 @@ func TestSolverAllowsMateIn1(t *testing.T) {
 	}
 }
 
+// «Тихая» мат-в-2 угроза (взята из mateprobe suite, позиция 13):
+// единственный матующий первый ход g8g3 — не шах и не взятие (проверено python-chess).
+const quietMate2 = "6Q1/5K2/8/7k/8/8/8/8 w - - 1 59"
+
+func TestSolverQuietMateIn2(t *testing.T) {
+	b := mustBoard(t, quietMate2)
+	mv, ok := MateIn2Quiet(b)
+	if !ok || mv.UCI() != "g8g3" {
+		t.Fatalf("MateIn2Quiet(quietMate2) = %v %v, want g8g3 true", mv.UCI(), ok)
+	}
+	// форсированная версия (только шахи/взятия) этот мат НЕ видит:
+	if _, ok := MateIn(b, 2); ok {
+		t.Fatal("MateIn(2) не должен находить тихий мат — тест различия режимов")
+	}
+}
+
 func TestSolverMateInTiming(t *testing.T) {
-	// worst-case провал: 3 хода из стартовой позиции
+	// worst-case провал: тихий мат в 2 + форсированный мат в 3 из стартовой позиции
 	b := mustBoard(t, board.StartFEN)
 	start := time.Now()
+	MateIn2Quiet(b)
 	MateIn(b, 3)
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("MateIn(3) на startpos: %v — слишком медленно", d)
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("MateIn2Quiet+MateIn(3) на startpos: %v — слишком медленно", d)
 	}
 }
