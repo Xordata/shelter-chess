@@ -327,7 +327,30 @@ func (e *Engine) MoveWithStat(fen string, opts engine.Options) (string, engine.S
 	stat := engine.Stat{Value: val, Nodes: st.root.visits}
 	for _, c := range st.root.children {
 		if c.move == mv && c.terminal && c.termVal < 0 {
-			stat.Mate = true
+			stat.MateN = 1
+		}
+	}
+	// Решатель мата в корне (лечение матовой слепоты v2): точный форсированный
+	// мат за ≤3 наших хода приоритетнее выбора MCTS.
+	if stat.MateN == 0 {
+		for d := 1; d <= 3; d++ {
+			if mvM, ok := MateIn(b, d); ok {
+				mv, stat.MateN = mvM, d
+				break
+			}
+		}
+	}
+	// Защита: не пускать ход, после которого соперник матует в 1, если есть
+	// безопасная альтернатива (лучшая по визитам).
+	if stat.MateN == 0 && AllowsMateIn1(b, mv) {
+		var best *node
+		for _, c := range st.root.children {
+			if c.move != mv && !AllowsMateIn1(b, c.move) && (best == nil || c.visits > best.visits) {
+				best = c
+			}
+		}
+		if best != nil {
+			mv = best.move
 		}
 	}
 	return mv.UCI(), stat, nil

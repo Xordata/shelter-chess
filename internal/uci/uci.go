@@ -119,8 +119,8 @@ func Run(in io.Reader, out io.Writer, eng engine.Engine, defaults ...engine.Opti
 					v = -0.999
 				}
 				score := fmt.Sprintf("cp %d", int(math.Atanh(v)*300))
-				if st.Mate {
-					score = "mate 1"
+				if st.MateN > 0 {
+					score = fmt.Sprintf("mate %d", st.MateN)
 				}
 				w(fmt.Sprintf("info depth 1 score %s nodes %d nps %d time %d pv %s",
 					score, st.Nodes, int64(st.Nodes)*1000/ms, ms, mv))

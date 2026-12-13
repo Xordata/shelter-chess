@@ -43,7 +43,7 @@ type Engine interface {
 type Stat struct {
 	Value float64 // оценка корня со стороны хода (шкала сети: [-1..1])
 	Nodes int     // симуляций в корне
-	Mate  bool    // выбранный ход даёт мат в 1
+	MateN int     // выбранный ход — мат за N наших ходов (0 = не мат)
 }
 
 // StatReporter — необязательный контракт: ход + статистика (реализует mcts.Engine).
