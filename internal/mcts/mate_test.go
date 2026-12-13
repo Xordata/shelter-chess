@@ -89,15 +89,18 @@ func TestSolverAllowsMateIn2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !AllowsMateIn2(b, kf8) {
-		t.Fatal("19...Kf8 ведёт к Rh8+ (мат в 2) — фильтр обязан увидеть")
+	// 19...Kf8 — самый упорный ход: форсированного мата в 1-2 нет (проверено
+	// чистым референсом mate_ref.py; mate-in-3 тоже нет — дольше Bd7).
+	if AllowsMateIn1(b, kf8) || AllowsMateIn2(b, kf8) {
+		t.Fatal("19...Kf8 не должен пропускать M1/M2")
 	}
 	bd7, err := b.ParseMove("c8d7")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if AllowsMateIn2(b, bd7) {
-		t.Fatal("19...Bd7 — единственный ход, не проигрывающий мат в 2")
+	// 19...Bd7 — M1/M2 нет, но есть M3 (Qh7+!): фильтр до M3 не доходит, оба ок.
+	if AllowsMateIn1(b, bd7) || AllowsMateIn2(b, bd7) {
+		t.Fatal("19...Bd7 не должен пропускать M1/M2")
 	}
 	b2 := mustBoard(t, afterQh8)
 	ke7, err := b2.ParseMove("f8e7")
@@ -111,8 +114,13 @@ func TestSolverAllowsMateIn2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if AllowsMateIn1(b2, kf7) || AllowsMateIn2(b2, kf7) {
-		t.Fatal("21...Kf7 — единственный ход, тянущий дольше (мат не раньше 3)")
+	// 21...Kf7 — единственный M1-безопасный ход, но ведёт к M2 (Qf6+ Kg8 Rh8#):
+	// фильтр пометит его, альтернатив не найдёт (Ke7 — M1) и оставит как есть.
+	if AllowsMateIn1(b2, kf7) {
+		t.Fatal("21...Kf7 — не M1")
+	}
+	if !AllowsMateIn2(b2, kf7) {
+		t.Fatal("21...Kf7 ведёт к Qf6+ Kg8 Rh8# — M2 обязан светиться")
 	}
 }
 
