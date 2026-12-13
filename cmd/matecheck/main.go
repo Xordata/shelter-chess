@@ -1,7 +1,7 @@
 // matecheck — вердикты решателя мата по списку FEN (для кросс-валидации
 // с независимым python-chess референсом).
 //
-//Usage: matecheck fens.txt
+// Usage: matecheck fens.txt
 //
 // Вывод: "<fen>\td1=<uci|-> d2=<uci|-> d3=<uci|->"
 package main
